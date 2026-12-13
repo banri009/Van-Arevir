@@ -1,0 +1,716 @@
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowUp,
+  BookOpen,
+  FileCode2,
+  FileJson,
+  FileSpreadsheet,
+  FileText,
+  Globe,
+  Mic,
+  MicOff,
+  Plus,
+  Square,
+  X,
+} from 'lucide-react';
+import { MessageAttachment, PromptPreset } from '../types/chat';
+import {
+  compressImageFile,
+  detectJsonString,
+  estimateTokens,
+  getShortModelName,
+} from '../utils/aiClient';
+
+export interface ExternalDraft {
+  text: string;
+  nonce: number;
+}
+
+interface ChatComposerProps {
+  model: string;
+  isStreaming: boolean;
+  webSearchEnabled: boolean;
+  systemPrompt: string;
+  promptPresets: PromptPreset[];
+  pendingAttachments: MessageAttachment[];
+  externalDraft: ExternalDraft | null;
+  onRemovePendingAttachment: (id: string) => void;
+  onAddPendingAttachment: (att: MessageAttachment) => void;
+  onSendMessage: (text: string) => void;
+  onStopStreaming: () => void;
+  onToggleWebSearch: () => void;
+  onSelectSystemPrompt: (systemPrompt: string) => void;
+  onOpenAttachSheet: () => void;
+}
+
+const EXCEL_QUICK_TASKS = [
+  {
+    label: "What's inside & summarize",
+    prompt:
+      'Explain clearly what is inside this Excel workbook, describe each sheet and its columns, and summarize the main totals and findings.',
+  },
+  {
+    label: 'Check blanks & duplicates',
+    prompt:
+      'Inspect every sheet for missing values, duplicate rows, formatting inconsistencies, or outliers and list exact row numbers.',
+  },
+  {
+    label: 'Generate Excel formulas',
+    prompt:
+      'Suggest useful Excel formulas (SUMIFS, XLOOKUP, INDEX/MATCH, pivot summaries) tailored to these exact column headers.',
+  },
+  {
+    label: 'Convert to clean JSON',
+    prompt:
+      'Clean and convert the main sheet data into well-structured JSON objects matching the detected column types.',
+  },
+];
+
+const PASTE_AS_FILE_KEY = 'arevirvan_paste_as_file_v1';
+const TEXTAREA_MIN_H = 42;
+const TEXTAREA_MAX_H = 116;
+
+function makeSmartTextFilename(text: string): string {
+  const firstLine =
+    text
+      .split('\n')
+      .map((l) => l.trim())
+      .find((l) => l.length >= 3) || '';
+  const slug = firstLine
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 28);
+  return slug ? `${slug}.txt` : 'pasted-text.txt';
+}
+
+export const ChatComposer: React.FC<ChatComposerProps> = memo(
+  ({
+    model,
+    isStreaming,
+    webSearchEnabled,
+    systemPrompt,
+    promptPresets,
+    pendingAttachments,
+    externalDraft,
+    onRemovePendingAttachment,
+    onAddPendingAttachment,
+    onSendMessage,
+    onStopStreaming,
+    onToggleWebSearch,
+    onSelectSystemPrompt,
+    onOpenAttachSheet,
+  }) => {
+    const [input, setInput] = useState('');
+    const [showPromptMenu, setShowPromptMenu] = useState(false);
+    const [isListening, setIsListening] = useState(false);
+    const [voiceError, setVoiceError] = useState('');
+    const [previewAttId, setPreviewAttId] = useState<string | null>(null);
+    const [pasteAsFile, setPasteAsFile] = useState<boolean>(() => {
+      try {
+        const saved = localStorage.getItem(PASTE_AS_FILE_KEY);
+        return saved === null ? true : saved === 'true';
+      } catch {
+        return true;
+      }
+    });
+
+    const textareaRef = useRef<HTMLTextAreaElement>(null);
+    const recognitionRef = useRef<{ stop: () => void } | null>(null);
+    const rafResizeRef = useRef<number | null>(null);
+    const lastHeightRef = useRef<number>(TEXTAREA_MIN_H);
+    const prevLenRef = useRef<number>(0);
+
+    const hasPendingExcel = useMemo(
+      () => pendingAttachments.some((a) => a.kind === 'excel'),
+      [pendingAttachments]
+    );
+
+    const previewAttachment = useMemo(
+      () => pendingAttachments.find((a) => a.id === previewAttId) || null,
+      [pendingAttachments, previewAttId]
+    );
+
+    const handleTogglePasteAsFile = () => {
+      setPasteAsFile((prev) => {
+        const next = !prev;
+        try {
+          localStorage.setItem(PASTE_AS_FILE_KEY, String(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+    };
+
+    const convertTextToAttachment = useCallback(
+      (rawText: string) => {
+        const detected = detectJsonString(rawText);
+        const bytes = new Blob([detected.formatted]).size;
+        onAddPendingAttachment({
+          id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          kind: detected.isJson ? 'json' : 'code',
+          name: detected.isJson ? 'pasted-payload.json' : makeSmartTextFilename(rawText),
+          content: detected.formatted,
+          sizeBytes: bytes,
+          lineCount: detected.lineCount,
+          isPasted: true,
+        });
+      },
+      [onAddPendingAttachment]
+    );
+
+    // Jump-free auto-sizing: never collapses textarea to height='auto' while typing at max height
+    const scheduleTextareaResize = useCallback((nextText?: string) => {
+      if (rafResizeRef.current !== null) return;
+      rafResizeRef.current = requestAnimationFrame(() => {
+        rafResizeRef.current = null;
+        const el = textareaRef.current;
+        if (!el) return;
+        const val = nextText !== undefined ? nextText : el.value;
+        const len = val.length;
+        const grewOrSame = len >= prevLenRef.current;
+        prevLenRef.current = len;
+
+        if (len === 0) {
+          lastHeightRef.current = TEXTAREA_MIN_H;
+          el.style.height = `${TEXTAREA_MIN_H}px`;
+          return;
+        }
+
+        if (grewOrSame && lastHeightRef.current >= TEXTAREA_MAX_H) {
+          return;
+        }
+
+        if (grewOrSame) {
+          const measured = Math.min(Math.max(el.scrollHeight, TEXTAREA_MIN_H), TEXTAREA_MAX_H);
+          if (measured !== lastHeightRef.current) {
+            lastHeightRef.current = measured;
+            el.style.height = `${measured}px`;
+          }
+          return;
+        }
+
+        // Only recalculate downward when deleting characters
+        const prevScrollTop = el.scrollTop;
+        el.style.height = `${TEXTAREA_MIN_H}px`;
+        const measured = Math.min(Math.max(el.scrollHeight, TEXTAREA_MIN_H), TEXTAREA_MAX_H);
+        lastHeightRef.current = measured;
+        el.style.height = `${measured}px`;
+        if (prevScrollTop > 0) {
+          el.scrollTop = prevScrollTop;
+        }
+      });
+    }, []);
+
+    useEffect(() => {
+      if (!externalDraft) return;
+      setInput(externalDraft.text);
+      scheduleTextareaResize(externalDraft.text);
+      textareaRef.current?.focus();
+    }, [externalDraft, scheduleTextareaResize]);
+
+    useEffect(() => {
+      return () => {
+        if (rafResizeRef.current !== null) {
+          cancelAnimationFrame(rafResizeRef.current);
+        }
+        recognitionRef.current?.stop();
+      };
+    }, []);
+
+    const handlePaste = async (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+      const items = Array.from(e.clipboardData.items || []);
+      const imgItem = items.find((item) => item.type.startsWith('image/'));
+      if (imgItem) {
+        const file = imgItem.getAsFile();
+        if (file) {
+          e.preventDefault();
+          try {
+            const compressed = await compressImageFile(file);
+            onAddPendingAttachment({
+              id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+              kind: 'image',
+              name: file.name || `pasted-image-${Date.now()}.jpg`,
+              mimeType: compressed.mimeType,
+              dataUrl: compressed.dataUrl,
+              sizeBytes: compressed.sizeBytes,
+              isPasted: true,
+            });
+          } catch {
+            // ignore invalid clipboard image
+          }
+          return;
+        }
+      }
+
+      const pasted = e.clipboardData.getData('text');
+      if (!pasted) return;
+
+      const pastedLines = pasted.split('\n').length;
+      const detected = pasted.length >= 160 ? detectJsonString(pasted) : null;
+      const shouldMakeFile =
+        Boolean(detected?.isJson) ||
+        (pasteAsFile && (pasted.length >= 260 || pastedLines >= 6));
+
+      if (shouldMakeFile) {
+        e.preventDefault();
+        convertTextToAttachment(pasted);
+      }
+    };
+
+    const handleSubmit = () => {
+      if (isStreaming) {
+        onStopStreaming();
+        return;
+      }
+      if (!input.trim() && pendingAttachments.length === 0) return;
+      const text = input;
+      setInput('');
+      setPreviewAttId(null);
+      prevLenRef.current = 0;
+      lastHeightRef.current = TEXTAREA_MIN_H;
+      if (rafResizeRef.current !== null) {
+        cancelAnimationFrame(rafResizeRef.current);
+        rafResizeRef.current = null;
+      }
+      if (textareaRef.current) {
+        textareaRef.current.style.height = `${TEXTAREA_MIN_H}px`;
+      }
+      onSendMessage(text);
+    };
+
+    const handlePackInputAsFile = () => {
+      const text = input.trim();
+      if (!text) return;
+      convertTextToAttachment(input);
+      setInput('');
+      prevLenRef.current = 0;
+      lastHeightRef.current = TEXTAREA_MIN_H;
+      if (textareaRef.current) {
+        textareaRef.current.style.height = `${TEXTAREA_MIN_H}px`;
+      }
+    };
+
+    const handleToggleVoiceInput = () => {
+      setVoiceError('');
+      if (isListening) {
+        recognitionRef.current?.stop();
+        setIsListening(false);
+        return;
+      }
+
+      const win = window as unknown as {
+        SpeechRecognition?: new () => {
+          lang: string;
+          interimResults: boolean;
+          continuous: boolean;
+          onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+          onerror: ((ev: { error: string }) => void) | null;
+          onend: (() => void) | null;
+          start: () => void;
+          stop: () => void;
+        };
+        webkitSpeechRecognition?: new () => {
+          lang: string;
+          interimResults: boolean;
+          continuous: boolean;
+          onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+          onerror: ((ev: { error: string }) => void) | null;
+          onend: (() => void) | null;
+          start: () => void;
+          stop: () => void;
+        };
+      };
+
+      const SpeechCtor = win.SpeechRecognition || win.webkitSpeechRecognition;
+      if (!SpeechCtor) {
+        setVoiceError('Voice recognition requires Chrome, Android WebView, or Edge.');
+        return;
+      }
+
+      try {
+        const recognition = new SpeechCtor();
+        recognition.lang = 'en-US';
+        recognition.interimResults = false;
+        recognition.continuous = false;
+
+        recognition.onresult = (event) => {
+          let transcript = '';
+          for (let i = 0; i < event.results.length; i++) {
+            transcript += event.results[i][0]?.transcript || '';
+          }
+          if (transcript.trim()) {
+            setInput((prev) => `${prev ? `${prev.trim()} ` : ''}${transcript.trim()}`);
+            scheduleTextareaResize();
+          }
+        };
+
+        recognition.onerror = (ev) => {
+          setIsListening(false);
+          if (ev.error !== 'aborted') {
+            setVoiceError(`Mic error: ${ev.error}`);
+          }
+        };
+
+        recognition.onend = () => {
+          setIsListening(false);
+        };
+
+        recognitionRef.current = recognition;
+        setIsListening(true);
+        recognition.start();
+      } catch {
+        setIsListening(false);
+        setVoiceError('Could not start microphone.');
+      }
+    };
+
+    const handleApplyPreset = (preset: PromptPreset, insertQuick: boolean) => {
+      onSelectSystemPrompt(preset.systemPrompt);
+      if (insertQuick && preset.quickPrompt) {
+        setInput((prev) =>
+          prev.trim() ? `${prev.trim()}\n\n${preset.quickPrompt}` : preset.quickPrompt || ''
+        );
+        scheduleTextareaResize();
+      }
+      setShowPromptMenu(false);
+    };
+
+    return (
+      <div className="px-3 sm:px-6 pb-3 pt-2 pb-safe bg-[#0B0E11] border-t border-white/[0.06] relative shrink-0">
+        <div className="max-w-3xl mx-auto">
+          {voiceError && (
+            <div className="mb-2 flex items-center justify-between rounded-xl bg-amber-500/15 border border-amber-500/30 px-3 py-1.5 text-xs text-amber-200">
+              <span>{voiceError}</span>
+              <button type="button" onClick={() => setVoiceError('')} className="ml-2">
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {/* Prompt Library Popover */}
+          {showPromptMenu && (
+            <div className="mb-2.5 rounded-2xl bg-[#13181E] border border-white/[0.12] p-2.5 shadow-xl">
+              <div className="flex items-center justify-between px-1.5 pb-2 border-b border-white/[0.06]">
+                <span className="text-xs font-medium text-slate-300">
+                  Prompt Library & Personas
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowPromptMenu(false)}
+                  className="text-slate-400 hover:text-white"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="max-h-52 overflow-y-auto divide-y divide-white/[0.05] mt-1">
+                {promptPresets.map((preset) => {
+                  const isActive = systemPrompt === preset.systemPrompt;
+                  return (
+                    <div
+                      key={preset.id}
+                      className="py-2 px-1.5 flex items-center justify-between gap-2"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleApplyPreset(preset, false)}
+                        className="flex-1 text-left min-w-0"
+                      >
+                        <div className="text-xs font-medium text-slate-100 flex items-center gap-1.5">
+                          <span className="truncate">{preset.name}</span>
+                          {isActive && (
+                            <span className="text-[10px] text-emerald-400">Active</span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-slate-400 truncate">
+                          {preset.systemPrompt}
+                        </div>
+                      </button>
+                      {preset.quickPrompt && (
+                        <button
+                          type="button"
+                          onClick={() => handleApplyPreset(preset, true)}
+                          className="min-h-[30px] px-2.5 rounded-lg bg-[#1A2129] hover:bg-emerald-600/20 text-[11px] text-emerald-400 whitespace-nowrap shrink-0"
+                        >
+                          Insert
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Scrollable Preview Drawer for Pending Text/Code/JSON/PDF Attachment */}
+          {previewAttachment && previewAttachment.content && (
+            <div className="mb-2.5 rounded-2xl bg-[#13181E] border border-white/[0.12] overflow-hidden shadow-xl">
+              <div className="px-3 py-2 border-b border-white/[0.06] flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-xs font-mono font-medium text-slate-100 truncate">
+                    {previewAttachment.name}
+                  </div>
+                  <div className="text-[10px] font-mono text-slate-400 tabular-nums">
+                    {(previewAttachment.lineCount || previewAttachment.content.split('\n').length).toLocaleString()} lines ·{' '}
+                    ~{estimateTokens(previewAttachment.content).toLocaleString()} tok
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {(previewAttachment.kind === 'code' || previewAttachment.kind === 'json') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const txt = previewAttachment.content || '';
+                        onRemovePendingAttachment(previewAttachment.id);
+                        setPreviewAttId(null);
+                        setInput((prev) => (prev.trim() ? `${prev}\n\n${txt}` : txt));
+                        scheduleTextareaResize(txt);
+                        textareaRef.current?.focus();
+                      }}
+                      className="min-h-[28px] px-2 rounded-lg bg-[#1A2129] hover:bg-[#232D38] text-[11px] font-medium text-emerald-300"
+                    >
+                      Edit as Text
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setPreviewAttId(null)}
+                    aria-label="Close preview"
+                    className="p-1 text-slate-400 hover:text-white"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+              <pre className="max-h-44 overflow-y-auto overscroll-contain px-3 py-2.5 text-xs leading-relaxed text-slate-200 whitespace-pre-wrap break-words font-sans m-0">
+                {previewAttachment.content}
+              </pre>
+            </div>
+          )}
+
+          {/* Pending Attachments Bar (Grok-style compact file chips) */}
+          {pendingAttachments.length > 0 && (
+            <div className="mb-2 flex flex-wrap gap-2">
+              {pendingAttachments.map((att) => {
+                const canPreview = Boolean(att.content);
+                const isPreviewOpen = previewAttId === att.id;
+                const tokCount = att.content ? estimateTokens(att.content) : 0;
+                return (
+                  <div
+                    key={att.id}
+                    className={`flex items-center gap-2 rounded-xl border px-2.5 py-1.5 max-w-[260px] transition-colors ${
+                      isPreviewOpen
+                        ? 'bg-emerald-500/15 border-emerald-500/40'
+                        : 'bg-[#13181E] border-white/[0.1]'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        canPreview ? setPreviewAttId(isPreviewOpen ? null : att.id) : undefined
+                      }
+                      className="flex items-center gap-2 min-w-0 text-left"
+                    >
+                      {att.kind === 'image' && att.dataUrl ? (
+                        <img
+                          src={att.dataUrl}
+                          alt={att.name}
+                          referrerPolicy="no-referrer"
+                          className="w-7 h-7 rounded-lg object-cover shrink-0"
+                        />
+                      ) : att.kind === 'excel' ? (
+                        <FileSpreadsheet className="w-4 h-4 text-emerald-400 shrink-0" />
+                      ) : att.kind === 'pdf' ? (
+                        <FileText className="w-4 h-4 text-emerald-400 shrink-0" />
+                      ) : att.kind === 'link' ? (
+                        <Globe className="w-4 h-4 text-emerald-400 shrink-0" />
+                      ) : att.kind === 'json' ? (
+                        <FileJson className="w-4 h-4 text-emerald-400 shrink-0" />
+                      ) : (
+                        <FileCode2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                      )}
+                      <div className="min-w-0">
+                        <div className="text-xs text-slate-200 truncate font-mono">
+                          {att.name}
+                        </div>
+                        {att.kind === 'excel' && att.excelMeta ? (
+                          <div className="text-[10px] text-slate-400 font-mono truncate">
+                            {att.excelMeta.sheetCount} sheets · {att.excelMeta.totalRows} rows
+                          </div>
+                        ) : canPreview ? (
+                          <div className="text-[10px] text-slate-400 font-mono truncate tabular-nums">
+                            {att.lineCount || 1} lines · ~{tokCount} tok · tap to scroll
+                          </div>
+                        ) : null}
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (previewAttId === att.id) setPreviewAttId(null);
+                        onRemovePendingAttachment(att.id);
+                      }}
+                      aria-label={`Remove ${att.name}`}
+                      className="p-1 rounded-md text-slate-400 hover:text-white shrink-0"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Quick Excel Task Chips when an Excel spreadsheet is attached */}
+          {hasPendingExcel && (
+            <div className="mb-2 flex items-center gap-1.5 overflow-x-auto pb-1">
+              {EXCEL_QUICK_TASKS.map((task) => (
+                <button
+                  key={task.label}
+                  type="button"
+                  onClick={() => {
+                    setInput(task.prompt);
+                    scheduleTextareaResize(task.prompt);
+                    textareaRef.current?.focus();
+                  }}
+                  className="min-h-[32px] px-2.5 rounded-full bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/25 text-[11px] font-medium text-emerald-300 whitespace-nowrap shrink-0 transition-colors"
+                >
+                  {task.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Toolbar Strip above Input */}
+          <div className="mb-2 flex items-center justify-between gap-2 px-1">
+            <div className="flex items-center gap-1.5 overflow-x-auto">
+              <button
+                type="button"
+                onClick={onToggleWebSearch}
+                className={`min-h-[32px] px-2.5 rounded-full border text-[11px] font-medium flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                  webSearchEnabled
+                    ? 'bg-emerald-600/20 border-emerald-500/40 text-emerald-300'
+                    : 'bg-[#13181E] border-white/[0.08] text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Globe className="w-3.5 h-3.5" />
+                <span>{webSearchEnabled ? 'Web Search ON' : 'Web Search'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowPromptMenu((s) => !s)}
+                className={`min-h-[32px] px-2.5 rounded-full border text-[11px] font-medium flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                  showPromptMenu
+                    ? 'bg-emerald-600/20 border-emerald-500/40 text-emerald-300'
+                    : 'bg-[#13181E] border-white/[0.08] text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                <span>Prompts</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleTogglePasteAsFile}
+                title="Automatically convert long pasted text into a compact scrollable file attachment"
+                className={`min-h-[32px] px-2.5 rounded-full border text-[11px] font-medium flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                  pasteAsFile
+                    ? 'bg-emerald-600/20 border-emerald-500/40 text-emerald-300'
+                    : 'bg-[#13181E] border-white/[0.08] text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>{pasteAsFile ? 'Paste as File' : 'Paste: Text'}</span>
+              </button>
+            </div>
+
+            {input.trim() && (
+              <div className="flex items-center gap-1.5 shrink-0">
+                {(input.length >= 180 || input.split('\n').length >= 5) && (
+                  <button
+                    type="button"
+                    onClick={handlePackInputAsFile}
+                    className="min-h-[28px] px-2 rounded-lg bg-[#13181E] hover:bg-[#1A2129] border border-emerald-500/30 text-[11px] font-medium text-emerald-300 whitespace-nowrap"
+                  >
+                    Make File
+                  </button>
+                )}
+                <span className="text-[11px] font-mono text-slate-500 tabular-nums">
+                  ~{estimateTokens(input)} tok
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* Input Pill Bar */}
+          <div className="flex items-end gap-1.5 rounded-3xl bg-[#13181E] border border-white/[0.1] p-1.5 focus-within:border-emerald-500/45 transition-colors">
+            <button
+              type="button"
+              onClick={onOpenAttachSheet}
+              aria-label="Attach photo, Excel, PDF, JSON, or link"
+              className="min-h-[44px] min-w-[44px] rounded-full bg-[#1A2129] hover:bg-[#232D38] text-slate-200 flex items-center justify-center shrink-0 transition-colors"
+            >
+              <Plus className="w-5 h-5" />
+            </button>
+
+            <textarea
+              ref={textareaRef}
+              rows={1}
+              value={input}
+              onChange={(e) => {
+                const nextVal = e.target.value;
+                setInput(nextVal);
+                scheduleTextareaResize(nextVal);
+              }}
+              onPaste={handlePaste}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  handleSubmit();
+                }
+              }}
+              placeholder={
+                hasPendingExcel
+                  ? 'Tell me what to do with this Excel file...'
+                  : `Message ${getShortModelName(model)}...`
+              }
+              style={{ height: `${TEXTAREA_MIN_H}px` }}
+              className="flex-1 bg-transparent py-2 px-1 text-[15px] text-slate-100 placeholder:text-slate-500 focus:outline-none resize-none max-h-[116px] overflow-y-auto overscroll-contain leading-snug"
+            />
+
+            <button
+              type="button"
+              onClick={handleToggleVoiceInput}
+              aria-label={isListening ? 'Stop voice input' : 'Voice input'}
+              className={`min-h-[44px] min-w-[44px] rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                isListening
+                  ? 'bg-rose-500/20 text-rose-400 border border-rose-500/40'
+                  : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.06]'
+              }`}
+            >
+              {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSubmit}
+              disabled={!isStreaming && !input.trim() && pendingAttachments.length === 0}
+              aria-label={isStreaming ? 'Stop generating' : 'Send message'}
+              className="min-h-[44px] min-w-[44px] rounded-full bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-white flex items-center justify-center shrink-0 transition-colors"
+            >
+              {isStreaming ? (
+                <Square className="w-4 h-4 fill-current" />
+              ) : (
+                <ArrowUp className="w-5 h-5" />
+              )}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+);
+
+ChatComposer.displayName = 'ChatComposer';

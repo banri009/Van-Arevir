@@ -1,0 +1,6 @@
+{
+  "name": "ArevirVan Ai App",
+  "description": "Dark-mode AI chat client supporting custom API keys, models, and base URLs, markdown and code syntax themes, scrollable JSON, link inspection, collapsible thinking mode, and Android 15-16 PWA/APK export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

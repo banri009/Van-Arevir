@@ -1,0 +1,1738 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import {
+  Activity,
+  Check,
+  Compass,
+  Copy,
+  ExternalLink,
+  Globe,
+  Loader2,
+  Plus,
+  Search,
+  ShieldCheck,
+  Star,
+  Ticket,
+  X,
+} from 'lucide-react';
+import { ApiFormat } from '../types/chat';
+import {
+  ApiTestResult,
+  checkPromoLive,
+  discoverPromoCodes,
+  PromoCheckResult,
+  PromoDiscoveryItem,
+  testApiEndpoint,
+} from '../utils/aiClient';
+import { isStandaloneNative, standaloneDiscoverApis } from '../utils/standaloneClient';
+
+export interface DiscoveredProviderTemplate {
+  name: string;
+  baseUrl: string;
+  apiFormat: ApiFormat;
+  defaultModel: string;
+}
+
+interface CuratedProvider {
+  id: string;
+  name: string;
+  country: string;
+  region: 'china' | 'global' | 'community';
+  trialOffer: string;
+  baseUrl: string;
+  apiFormat: ApiFormat;
+  defaultModel: string;
+  signupUrl: string;
+  strengths: string;
+  tags: Array<'china' | 'global' | 'community' | 'vision' | 'image-gen' | 'roleplay'>;
+}
+
+const CURATED_PROVIDERS: CuratedProvider[] = [
+  {
+    id: 'gemini-ai-studio',
+    name: 'Google Gemini (AI Studio)',
+    country: 'USA / Global',
+    region: 'global',
+    trialOffer: 'Permanent free tier · 1M context · no credit card',
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+    apiFormat: 'gemini-native',
+    defaultModel: 'gemini-2.5-flash',
+    signupUrl: 'https://aistudio.google.com/apikey',
+    strengths: 'See pictures · PDF/Excel/JSON · Deep thinking · Fast',
+    tags: ['global', 'vision', 'image-gen'],
+  },
+  {
+    id: 'groq',
+    name: 'Groq Cloud',
+    country: 'USA',
+    region: 'global',
+    trialOffer: 'Permanent free daily quota · ultra-fast LPUs',
+    baseUrl: 'https://api.groq.com/openai/v1',
+    apiFormat: 'openai',
+    defaultModel: 'llama-3.3-70b-versatile',
+    signupUrl: 'https://console.groq.com/keys',
+    strengths: 'Llama 3.3 / 4 · DeepSeek · Qwen · Fast responses',
+    tags: ['global', 'vision', 'roleplay'],
+  },
+  {
+    id: 'openrouter',
+    name: 'OpenRouter (:free models)',
+    country: 'Global',
+    region: 'global',
+    trialOffer: 'Dozens of permanent $0 ":free" models',
+    baseUrl: 'https://openrouter.ai/api/v1',
+    apiFormat: 'openai',
+    defaultModel: 'deepseek/deepseek-chat-v3-0324:free',
+    signupUrl: 'https://openrouter.ai/keys',
+    strengths: 'Huge model variety · Uncensored/Roleplay · Vision · Image Gen',
+    tags: ['global', 'community', 'vision', 'image-gen', 'roleplay'],
+  },
+  {
+    id: 'requesty',
+    name: 'Requesty Router',
+    country: 'Global / EU',
+    region: 'community',
+    trialOffer: 'Free tier · 200 requests/day on open models · no card',
+    baseUrl: 'https://router.requesty.ai/v1',
+    apiFormat: 'openai',
+    defaultModel: 'openai/gpt-4o-mini',
+    signupUrl: 'https://app.requesty.ai/',
+    strengths: '800+ routed models · Coding · Reasoning · Multi-provider',
+    tags: ['global', 'community', 'vision', 'roleplay'],
+  },
+  {
+    id: 'regolo',
+    name: 'Regolo.ai (EU Zero Retention)',
+    country: 'Italy / EU',
+    region: 'global',
+    trialOffer: '30-day free trial · 1M tokens/day · no credit card',
+    baseUrl: 'https://api.regolo.ai/v1',
+    apiFormat: 'openai',
+    defaultModel: 'Llama-3.3-70B-Instruct',
+    signupUrl: 'https://regolo.ai/',
+    strengths: 'Zero data retention · Llama · Qwen · Mistral · Fast EU nodes',
+    tags: ['global', 'community', 'vision', 'roleplay'],
+  },
+  {
+    id: 'fptcloud',
+    name: 'FPT AI Marketplace (FPTCloud)',
+    country: 'Vietnam / Japan',
+    region: 'china',
+    trialOffer: 'Up to $100 bonus trial credits for new users',
+    baseUrl: 'https://mkp-api.fptcloud.com/v1',
+    apiFormat: 'openai',
+    defaultModel: 'Qwen3-32B',
+    signupUrl: 'https://marketplace.fptcloud.com/',
+    strengths: 'Qwen3 · Llama · DeepSeek · Fast SEA/Asia latency',
+    tags: ['china', 'community', 'roleplay'],
+  },
+  {
+    id: 'apinex',
+    name: 'APInex Gateway',
+    country: 'Community / Global',
+    region: 'community',
+    trialOffer: 'Daily free token pool (use free/ model IDs)',
+    baseUrl: 'https://api.apinex.bond/v1',
+    apiFormat: 'openai',
+    defaultModel: 'free/glm-5.3-flash',
+    signupUrl: 'https://apinex.bond/',
+    strengths: 'Unified free/* models · Coding & chat',
+    tags: ['community', 'roleplay'],
+  },
+  {
+    id: 'dahl',
+    name: 'Dahl Inference',
+    country: 'Community / Global',
+    region: 'community',
+    trialOffer: 'Large signup trial token pool on decentralized GPUs',
+    baseUrl: 'https://inference.dahl.global/v1',
+    apiFormat: 'openai',
+    defaultModel: 'zai-org/GLM-5.3-Flash',
+    signupUrl: 'https://inference.dahl.global/',
+    strengths: 'GLM · DeepSeek · MiniMax · OpenAI-compatible',
+    tags: ['community', 'roleplay'],
+  },
+  {
+    id: 'vectorengine',
+    name: 'VectorEngine (向量引擎)',
+    country: 'China / Global',
+    region: 'community',
+    trialOffer: 'Pay-as-you-go & promo trial gateway',
+    baseUrl: 'https://api.vectorengine.ai/v1',
+    apiFormat: 'openai',
+    defaultModel: 'gpt-4o-mini',
+    signupUrl: 'https://api.vectorengine.ai/',
+    strengths: 'Multi-provider relay · Claude / GPT / Gemini / Image routes',
+    tags: ['china', 'community', 'vision', 'image-gen'],
+  },
+  {
+    id: 'notrack',
+    name: 'NoTrack AI (Zero-Log)',
+    country: 'Privacy / Global',
+    region: 'community',
+    trialOffer: 'No-log unfiltered endpoint (check portal for trial/prepaid)',
+    baseUrl: 'https://api.notrack.ai/v1',
+    apiFormat: 'openai',
+    defaultModel: 'gpt-4o',
+    signupUrl: 'https://notrack.ai/',
+    strengths: 'No logging · Unfiltered roleplay & creative writing',
+    tags: ['community', 'roleplay'],
+  },
+  {
+    id: 'electronhub',
+    name: 'Electron Hub',
+    country: 'Community / Global',
+    region: 'community',
+    trialOffer: 'Free plan + regular credit refills · 500+ models',
+    baseUrl: 'https://api.electronhub.ai/v1',
+    apiFormat: 'openai',
+    defaultModel: 'gpt-4o-mini',
+    signupUrl: 'https://www.electronhub.ai/',
+    strengths: 'Popular on Discord/Reddit · Chat · Vision · Image Gen · Roleplay',
+    tags: ['community', 'vision', 'image-gen', 'roleplay'],
+  },
+  {
+    id: 'megallm',
+    name: 'MegaLLM',
+    country: 'Community / Global',
+    region: 'community',
+    trialOffer: 'Signup & referral trial credits · 70+ frontier models',
+    baseUrl: 'https://ai.megallm.io/v1',
+    apiFormat: 'openai',
+    defaultModel: 'claude-sonnet-4',
+    signupUrl: 'https://megallm.io/',
+    strengths: 'Smart failover routing · GPT · Claude · Gemini · DeepSeek',
+    tags: ['community', 'vision', 'roleplay'],
+  },
+  {
+    id: 'voidai',
+    name: 'VoidAI',
+    country: 'Community / Global',
+    region: 'community',
+    trialOffer: 'Free & low-cost community router · 100+ models',
+    baseUrl: 'https://api.voidai.app/v1',
+    apiFormat: 'openai',
+    defaultModel: 'gpt-4o-mini',
+    signupUrl: 'https://voidai.app/',
+    strengths: 'Drop-in OpenAI SDK gateway · Chat · Vision · Roleplay',
+    tags: ['community', 'vision', 'roleplay'],
+  },
+  {
+    id: 'chutes',
+    name: 'Chutes AI (Serverless)',
+    country: 'Global / Decentralized',
+    region: 'community',
+    trialOffer: 'Community serverless tier on open-weights models',
+    baseUrl: 'https://llm.chutes.ai/v1',
+    apiFormat: 'openai',
+    defaultModel: 'deepseek-ai/DeepSeek-V3',
+    signupUrl: 'https://chutes.ai/',
+    strengths: 'Popular on r/SillyTavernAI · DeepSeek · Qwen · Uncensored',
+    tags: ['community', 'global', 'roleplay'],
+  },
+  {
+    id: 'pollinations',
+    name: 'Pollinations.ai',
+    country: 'Global / EU',
+    region: 'community',
+    trialOffer: 'Quest / Pollen trial credits + open community endpoints',
+    baseUrl: 'https://gen.pollinations.ai/v1',
+    apiFormat: 'openai',
+    defaultModel: 'openai',
+    signupUrl: 'https://enter.pollinations.ai/',
+    strengths: '590+ text & image endpoints · Flux · OpenAI-compatible',
+    tags: ['community', 'global', 'vision', 'image-gen', 'roleplay'],
+  },
+  {
+    id: 'zenmux',
+    name: 'ZenMux Gateway',
+    country: 'Global / Asia',
+    region: 'community',
+    trialOffer: 'Free tier models & starter trial · 200+ models',
+    baseUrl: 'https://zenmux.ai/api/v1',
+    apiFormat: 'openai',
+    defaultModel: 'deepseek/deepseek-chat',
+    signupUrl: 'https://zenmux.ai/',
+    strengths: 'Multi-model router · Coding · Vision · Roleplay',
+    tags: ['community', 'china', 'vision'],
+  },
+  {
+    id: 'sambanova',
+    name: 'SambaNova Cloud',
+    country: 'USA',
+    region: 'global',
+    trialOffer: 'Free developer tier + $5 trial credit · ultra-fast RDUs',
+    baseUrl: 'https://api.sambanova.ai/v1',
+    apiFormat: 'openai',
+    defaultModel: 'Meta-Llama-3.3-70B-Instruct',
+    signupUrl: 'https://cloud.sambanova.ai/',
+    strengths: 'Fast Llama 3.3 / 405B · DeepSeek R1 · Qwen',
+    tags: ['global', 'roleplay'],
+  },
+  {
+    id: 'novita',
+    name: 'Novita AI',
+    country: 'USA / Singapore',
+    region: 'global',
+    trialOffer: 'Signup trial credit + low-cost open-weights & roleplay',
+    baseUrl: 'https://api.novita.ai/v3/openai',
+    apiFormat: 'openai',
+    defaultModel: 'deepseek/deepseek-v3-0324',
+    signupUrl: 'https://novita.ai/',
+    strengths: 'DeepSeek · Qwen · Uncensored MythoMax/L3 · Image Gen',
+    tags: ['global', 'china', 'image-gen', 'roleplay'],
+  },
+  {
+    id: 'hyperbolic',
+    name: 'Hyperbolic Inference',
+    country: 'USA',
+    region: 'global',
+    trialOffer: 'Free $1–$10 developer trial credits on signup',
+    baseUrl: 'https://api.hyperbolic.xyz/v1',
+    apiFormat: 'openai',
+    defaultModel: 'deepseek-ai/DeepSeek-V3',
+    signupUrl: 'https://app.hyperbolic.xyz/',
+    strengths: 'DeepSeek R1/V3 · Qwen · Flux image gen',
+    tags: ['global', 'image-gen', 'roleplay'],
+  },
+  {
+    id: 'fireworks',
+    name: 'Fireworks AI',
+    country: 'USA',
+    region: 'global',
+    trialOffer: '$1 free starter trial credit on signup',
+    baseUrl: 'https://api.fireworks.ai/inference/v1',
+    apiFormat: 'openai',
+    defaultModel: 'accounts/fireworks/models/deepseek-v3',
+    signupUrl: 'https://fireworks.ai/',
+    strengths: 'High-speed DeepSeek · Llama · Qwen · Flux',
+    tags: ['global', 'vision', 'image-gen'],
+  },
+  {
+    id: 'nebius',
+    name: 'Nebius Token Factory',
+    country: 'EU / Netherlands',
+    region: 'global',
+    trialOffer: 'Onboarding trial credit (~$1) + startup grants',
+    baseUrl: 'https://api.studio.nebius.com/v1',
+    apiFormat: 'openai',
+    defaultModel: 'deepseek-ai/DeepSeek-V3',
+    signupUrl: 'https://studio.nebius.com/',
+    strengths: 'EU-hosted open weights · DeepSeek · Qwen · Vision',
+    tags: ['global', 'vision'],
+  },
+  {
+    id: 'cohere',
+    name: 'Cohere (OpenAI Compatibility)',
+    country: 'Canada / Global',
+    region: 'global',
+    trialOffer: 'Permanent free trial API key (rate-limited non-commercial)',
+    baseUrl: 'https://api.cohere.ai/compatibility/v1',
+    apiFormat: 'openai',
+    defaultModel: 'command-a-03-2025',
+    signupUrl: 'https://dashboard.cohere.com/api-keys',
+    strengths: 'Command A/R · Strong RAG, JSON & multilingual documents',
+    tags: ['global'],
+  },
+  {
+    id: 'siliconflow-intl',
+    name: 'SiliconFlow Global (硅基流动)',
+    country: 'China / Global',
+    region: 'china',
+    trialOffer: 'Starter bonus + permanently free open models (Qwen/GLM/DeepSeek)',
+    baseUrl: 'https://api.siliconflow.com/v1',
+    apiFormat: 'openai',
+    defaultModel: 'Qwen/Qwen2.5-7B-Instruct',
+    signupUrl: 'https://cloud.siliconflow.com/',
+    strengths: 'Qwen · DeepSeek · GLM · Flux image generation',
+    tags: ['china', 'vision', 'image-gen', 'roleplay'],
+  },
+  {
+    id: 'siliconflow-cn',
+    name: 'SiliconFlow China (.cn)',
+    country: 'China',
+    region: 'china',
+    trialOffer: 'Free ¥14–¥20 starter credit + free 7B/9B models',
+    baseUrl: 'https://api.siliconflow.cn/v1',
+    apiFormat: 'openai',
+    defaultModel: 'deepseek-ai/DeepSeek-V3',
+    signupUrl: 'https://cloud.siliconflow.cn/',
+    strengths: 'DeepSeek R1/V3 · Qwen VL · Flux / Kolors image gen',
+    tags: ['china', 'vision', 'image-gen', 'roleplay'],
+  },
+  {
+    id: 'modelscope',
+    name: 'ModelScope (魔搭社区)',
+    country: 'China / Alibaba',
+    region: 'china',
+    trialOffer: 'Generous free daily inference calls on open Qwen/DeepSeek models',
+    baseUrl: 'https://api-inference.modelscope.cn/v1',
+    apiFormat: 'openai',
+    defaultModel: 'Qwen/Qwen2.5-72B-Instruct',
+    signupUrl: 'https://modelscope.cn/my/myaccesstoken',
+    strengths: '40+ open models · Qwen · DeepSeek · Coding & Vision',
+    tags: ['china', 'vision', 'roleplay'],
+  },
+  {
+    id: 'volcengine-ark',
+    name: 'Volcano Engine Ark (ByteDance Doubao)',
+    country: 'China',
+    region: 'china',
+    trialOffer: 'Free 500K–1M starter trial tokens per model',
+    baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
+    apiFormat: 'openai',
+    defaultModel: 'doubao-1-5-pro-32k',
+    signupUrl: 'https://console.volcengine.com/ark',
+    strengths: 'Doubao · DeepSeek · Seedream image gen · Ultra-fast CN',
+    tags: ['china', 'vision', 'image-gen', 'roleplay'],
+  },
+  {
+    id: 'zhipu-bigmodel',
+    name: 'Zhipu AI / BigModel (GLM)',
+    country: 'China',
+    region: 'china',
+    trialOffer: 'Free glm-4-flash tier + starter trial tokens',
+    baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+    apiFormat: 'openai',
+    defaultModel: 'glm-4-flash',
+    signupUrl: 'https://open.bigmodel.cn/',
+    strengths: 'GLM-4 / GLM-5 · GLM-4V vision · CogView image gen · Roleplay',
+    tags: ['china', 'vision', 'image-gen', 'roleplay'],
+  },
+  {
+    id: 'dashscope-intl',
+    name: 'Alibaba Qwen (Model Studio Global)',
+    country: 'China / Singapore',
+    region: 'china',
+    trialOffer: '1M free trial tokens per model (90 days)',
+    baseUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
+    apiFormat: 'openai',
+    defaultModel: 'qwen-plus',
+    signupUrl: 'https://modelstudio.console.alibabacloud.com/',
+    strengths: 'Qwen Max/Plus/Coder · Qwen-VL vision · Wanx image gen',
+    tags: ['china', 'vision', 'image-gen'],
+  },
+  {
+    id: 'nvidia-nim',
+    name: 'NVIDIA NIM',
+    country: 'USA / Global',
+    region: 'global',
+    trialOffer: '1,000–5,000 free developer API credits',
+    baseUrl: 'https://integrate.api.nvidia.com/v1',
+    apiFormat: 'openai',
+    defaultModel: 'meta/llama-3.3-70b-instruct',
+    signupUrl: 'https://build.nvidia.com/',
+    strengths: 'DeepSeek · Nemotron · Llama · Vision & Flux models',
+    tags: ['global', 'vision', 'image-gen'],
+  },
+  {
+    id: 'cerebras',
+    name: 'Cerebras Inference',
+    country: 'USA',
+    region: 'global',
+    trialOffer: 'Free developer tier · ~2,000 tokens/sec speed',
+    baseUrl: 'https://api.cerebras.ai/v1',
+    apiFormat: 'openai',
+    defaultModel: 'llama-3.3-70b',
+    signupUrl: 'https://cloud.cerebras.ai/',
+    strengths: 'Ultra-fast chat, coding & JSON',
+    tags: ['global', 'roleplay'],
+  },
+  {
+    id: 'mistral',
+    name: 'Mistral AI (La Plateforme)',
+    country: 'France / EU',
+    region: 'global',
+    trialOffer: 'Free Experiment tier (requires phone verify)',
+    baseUrl: 'https://api.mistral.ai/v1',
+    apiFormat: 'openai',
+    defaultModel: 'mistral-small-latest',
+    signupUrl: 'https://console.mistral.ai/',
+    strengths: 'Pixtral vision · Codestral · Natural EU roleplay & writing',
+    tags: ['global', 'vision', 'roleplay'],
+  },
+  {
+    id: 'github-models',
+    name: 'GitHub Models',
+    country: 'Global',
+    region: 'global',
+    trialOffer: 'Free daily playground & API with any GitHub token',
+    baseUrl: 'https://models.inference.ai.azure.com',
+    apiFormat: 'openai',
+    defaultModel: 'gpt-4o',
+    signupUrl: 'https://github.com/marketplace/models',
+    strengths: 'GPT-4o · DeepSeek R1 · Llama · Vision & coding',
+    tags: ['global', 'vision'],
+  },
+  {
+    id: 'huggingface',
+    name: 'Hugging Face Router',
+    country: 'Global / EU',
+    region: 'global',
+    trialOffer: 'Free monthly inference credits on open models',
+    baseUrl: 'https://router.huggingface.co/v1',
+    apiFormat: 'openai',
+    defaultModel: 'Qwen/Qwen2.5-72B-Instruct',
+    signupUrl: 'https://huggingface.co/settings/tokens',
+    strengths: 'Thousands of open & roleplay models + FLUX images',
+    tags: ['global', 'vision', 'image-gen', 'roleplay'],
+  },
+  {
+    id: 'moonshot',
+    name: 'Moonshot AI (Kimi)',
+    country: 'China',
+    region: 'china',
+    trialOffer: 'Starter trial credit (~¥15) on signup',
+    baseUrl: 'https://api.moonshot.ai/v1',
+    apiFormat: 'openai',
+    defaultModel: 'moonshot-v1-128k',
+    signupUrl: 'https://platform.moonshot.ai/',
+    strengths: 'Long PDF/Excel context · Kimi-VL vision · Smooth Chinese/English',
+    tags: ['china', 'vision', 'roleplay'],
+  },
+  {
+    id: 'stepfun',
+    name: 'StepFun (阶跃星辰)',
+    country: 'China',
+    region: 'china',
+    trialOffer: 'Free trial credits for new developers',
+    baseUrl: 'https://api.stepfun.com/v1',
+    apiFormat: 'openai',
+    defaultModel: 'step-2-16k',
+    signupUrl: 'https://platform.stepfun.com/',
+    strengths: 'Step-1V vision · Step-1X image gen · Roleplay dialogue',
+    tags: ['china', 'vision', 'image-gen', 'roleplay'],
+  },
+  {
+    id: 'minimax',
+    name: 'MiniMax Open Platform',
+    country: 'China / Global',
+    region: 'china',
+    trialOffer: 'Starter trial credits upon registration',
+    baseUrl: 'https://api.minimaxi.com/v1',
+    apiFormat: 'openai',
+    defaultModel: 'MiniMax-Text-01',
+    signupUrl: 'https://www.minimaxi.com/platform',
+    strengths: 'Huge context · Expressive character roleplay & storytelling',
+    tags: ['china', 'roleplay'],
+  },
+  {
+    id: 'deepseek',
+    name: 'DeepSeek Official',
+    country: 'China',
+    region: 'china',
+    trialOffer: 'Promotional starter balance + ultra-low cost',
+    baseUrl: 'https://api.deepseek.com/v1',
+    apiFormat: 'openai',
+    defaultModel: 'deepseek-chat',
+    signupUrl: 'https://platform.deepseek.com/',
+    strengths: 'DeepSeek R1 thinking · DeepSeek V3 coding & roleplay',
+    tags: ['china', 'roleplay'],
+  },
+];
+
+const QUICK_SEARCH_TOPICS = [
+  {
+    label: 'Reddit / Discord Routers',
+    query: 'free LLM API router trial Reddit Discord SillyTavern LocalLLaMA base_url',
+  },
+  {
+    label: 'New Free & Trial APIs',
+    query: 'free LLM API trial credits OpenAI compatible base_url 2026',
+  },
+  {
+    label: 'China / Vietnam / Asia',
+    query: 'Chinese Asian free AI API trial SiliconFlow ModelScope FPTCloud Volcengine base_url',
+  },
+  {
+    label: 'Free Image Gen APIs',
+    query: 'free image generation API trial flux openai compatible endpoint',
+  },
+  {
+    label: 'Uncensored / No-Track',
+    query: 'free roleplay uncensored no-log LLM API OpenAI compatible endpoint',
+  },
+  {
+    label: 'GitHub Free API Lists',
+    query: 'awesome-free-llm-apis OR free-llm-api-resources',
+  },
+];
+
+interface LiveDiscoveryResult {
+  title: string;
+  url: string;
+  snippet: string;
+  source: string;
+  detectedBaseUrls: string[];
+  stars?: number;
+  updatedAt?: string;
+}
+
+export type DiscoveryTab = 'directory' | 'live' | 'promos';
+
+interface ApiDiscoveryModalProps {
+  open: boolean;
+  initialTab?: DiscoveryTab;
+  onClose: () => void;
+  onPickProvider: (template: DiscoveredProviderTemplate) => void;
+}
+
+type DirectoryFilter = 'all' | 'community' | 'china' | 'global' | 'vision' | 'image-gen' | 'roleplay';
+type PromoScope = 'all' | 'x' | 'telegram' | 'discord' | 'reddit' | 'github';
+type PromoLangFilter = 'all' | 'en' | 'zh' | 'ru';
+
+export const ApiDiscoveryModal: React.FC<ApiDiscoveryModalProps> = ({
+  open,
+  initialTab = 'directory',
+  onClose,
+  onPickProvider,
+}) => {
+  const [tab, setTab] = useState<DiscoveryTab>(initialTab);
+  const [filter, setFilter] = useState<DirectoryFilter>('all');
+  const [dirSearch, setDirSearch] = useState('');
+  const [copiedUrl, setCopiedUrl] = useState('');
+
+  const [liveQuery, setLiveQuery] = useState('free LLM API router trial Reddit Discord SillyTavern base_url');
+  const [isSearching, setIsSearching] = useState(false);
+  const [liveError, setLiveError] = useState('');
+  const [liveResults, setLiveResults] = useState<LiveDiscoveryResult[]>([]);
+  const [hasSearchedOnce, setHasSearchedOnce] = useState(false);
+  const [testingUrl, setTestingUrl] = useState<string | null>(null);
+  const [testResults, setTestResults] = useState<Record<string, ApiTestResult>>({});
+  const [customTestUrl, setCustomTestUrl] = useState('');
+  const [customTestKey, setCustomTestKey] = useState('');
+
+  // Promo & Voucher Codes state
+  const [promoQuery, setPromoQuery] = useState('');
+  const [promoScope, setPromoScope] = useState<PromoScope>('all');
+  const [promoLang, setPromoLang] = useState<PromoLangFilter>('all');
+  const [autoLiveCheck, setAutoLiveCheck] = useState(true);
+  const [isPromoSearching, setIsPromoSearching] = useState(false);
+  const [promoError, setPromoError] = useState('');
+  const [promoResults, setPromoResults] = useState<PromoDiscoveryItem[]>([]);
+  const [hasSearchedPromos, setHasSearchedPromos] = useState(false);
+  const [checkingPromoId, setCheckingPromoId] = useState<string | null>(null);
+  const [isCheckingAllPromos, setIsCheckingAllPromos] = useState(false);
+  const [promoChecks, setPromoChecks] = useState<Record<string, PromoCheckResult>>({});
+  const [pastePromoInput, setPastePromoInput] = useState('');
+  const [pastePromoKey, setPastePromoKey] = useState('');
+  const [isCheckingPasted, setIsCheckingPasted] = useState(false);
+  const [pastedCheckResult, setPastedCheckResult] = useState<PromoCheckResult | null>(null);
+
+  const runPromoSearch = async (
+    overrideQuery?: string,
+    overrideScope?: PromoScope,
+    overrideLang?: PromoLangFilter
+  ) => {
+    const q = (overrideQuery ?? promoQuery).trim();
+    const sc = overrideScope ?? promoScope;
+    const lg = overrideLang ?? promoLang;
+    setIsPromoSearching(true);
+    setPromoError('');
+    setHasSearchedPromos(true);
+    try {
+      const data = await discoverPromoCodes({ query: q, scope: sc, lang: lg });
+      setPromoResults(data.results);
+
+      if (autoLiveCheck && data.results.length > 0) {
+        const top = data.results.slice(0, 5);
+        await Promise.all(
+          top.map(async (item) => {
+            try {
+              const check = await checkPromoLive({
+                pageUrl: item.url,
+                baseUrl: item.detectedBaseUrls[0],
+                promoCode: item.promoCodes[0],
+              });
+              setPromoChecks((prev) => ({ ...prev, [item.id]: check }));
+            } catch {
+              // ignore individual auto-check error
+            }
+          })
+        );
+      }
+    } catch (err) {
+      setPromoError(err instanceof Error ? err.message : 'Promo code scan failed.');
+    } finally {
+      setIsPromoSearching(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    setTab(initialTab);
+    if (initialTab === 'promos' && !hasSearchedPromos && !isPromoSearching) {
+      void runPromoSearch();
+    } else if (initialTab === 'live' && !hasSearchedOnce && !isSearching) {
+      void runLiveSearch();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialTab]);
+
+  const handleLiveCheckItem = async (item: PromoDiscoveryItem) => {
+    setCheckingPromoId(item.id);
+    try {
+      const result = await checkPromoLive({
+        pageUrl: item.url,
+        baseUrl: item.detectedBaseUrls[0],
+        promoCode: item.promoCodes[0],
+      });
+      setPromoChecks((prev) => ({ ...prev, [item.id]: result }));
+      if (result.foundCodes.length > 0 || result.foundBaseUrls.length > 0) {
+        setPromoResults((prev) =>
+          prev.map((row) =>
+            row.id === item.id
+              ? {
+                  ...row,
+                  promoCodes: Array.from(new Set([...row.promoCodes, ...result.foundCodes])).slice(0, 6),
+                  detectedBaseUrls: Array.from(
+                    new Set([...row.detectedBaseUrls, ...result.foundBaseUrls])
+                  ).slice(0, 6),
+                }
+              : row
+          )
+        );
+      }
+    } finally {
+      setCheckingPromoId((prev) => (prev === item.id ? null : prev));
+    }
+  };
+
+  const handleCheckAllPromos = async () => {
+    if (promoResults.length === 0 || isCheckingAllPromos) return;
+    setIsCheckingAllPromos(true);
+    try {
+      const targets = promoResults.slice(0, 10);
+      for (let i = 0; i < targets.length; i += 3) {
+        const batch = targets.slice(i, i + 3);
+        await Promise.all(batch.map((item) => handleLiveCheckItem(item)));
+      }
+    } finally {
+      setIsCheckingAllPromos(false);
+    }
+  };
+
+  const handleCheckPastedPromo = async () => {
+    const raw = pastePromoInput.trim();
+    if (!raw) return;
+    setIsCheckingPasted(true);
+    setPastedCheckResult(null);
+    try {
+      const isUrl = /^https?:\/\/|^www\./i.test(raw);
+      const looksLikeApiBase =
+        isUrl && /\/(?:v\d+|v1beta|openai|compatibility|compatible-mode|inference)(?:\/|$)/i.test(raw);
+      const res = await checkPromoLive({
+        pageUrl: isUrl && !looksLikeApiBase ? raw : undefined,
+        baseUrl: looksLikeApiBase ? raw : undefined,
+        promoCode: !isUrl ? raw : undefined,
+        apiKey: pastePromoKey.trim() || undefined,
+      });
+      setPastedCheckResult(res);
+    } finally {
+      setIsCheckingPasted(false);
+    }
+  };
+
+  const handleTestUrl = async (baseUrl: string, apiFormat: ApiFormat = 'openai', apiKey?: string) => {
+    const clean = baseUrl.trim();
+    if (!clean) return;
+    setTestingUrl(clean);
+    try {
+      const result = await testApiEndpoint({ baseUrl: clean, apiFormat, apiKey });
+      setTestResults((prev) => ({ ...prev, [clean]: result }));
+    } finally {
+      setTestingUrl((prev) => (prev === clean ? null : prev));
+    }
+  };
+
+  const filteredDirectory = useMemo(() => {
+    const q = dirSearch.trim().toLowerCase();
+    return CURATED_PROVIDERS.filter((p) => {
+      if (filter !== 'all' && !p.tags.includes(filter)) return false;
+      if (!q) return true;
+      return (
+        p.name.toLowerCase().includes(q) ||
+        p.country.toLowerCase().includes(q) ||
+        p.trialOffer.toLowerCase().includes(q) ||
+        p.strengths.toLowerCase().includes(q) ||
+        p.baseUrl.toLowerCase().includes(q)
+      );
+    });
+  }, [filter, dirSearch]);
+
+  const handleCopyUrl = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedUrl(url);
+      setTimeout(() => setCopiedUrl(''), 1800);
+    } catch {
+      // ignore
+    }
+  };
+
+  const runLiveSearch = async (overrideQuery?: string) => {
+    const q = (overrideQuery ?? liveQuery).trim();
+    if (!q) return;
+    if (overrideQuery) setLiveQuery(overrideQuery);
+    setIsSearching(true);
+    setLiveError('');
+    setHasSearchedOnce(true);
+
+    try {
+      if (isStandaloneNative()) {
+        const data = await standaloneDiscoverApis(q);
+        setLiveResults(Array.isArray(data.results) ? data.results : []);
+        return;
+      }
+      try {
+        const res = await fetch('/api/discover-apis', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query: q }),
+        });
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        if (res.status === 404 || res.status === 405 || ct.includes('text/html')) {
+          const data = await standaloneDiscoverApis(q);
+          setLiveResults(Array.isArray(data.results) ? data.results : []);
+          return;
+        }
+        const json = (await res.json()) as {
+          results?: LiveDiscoveryResult[];
+          error?: string;
+        };
+        if (!res.ok) {
+          throw new Error(json.error || 'Live API search failed.');
+        }
+        setLiveResults(Array.isArray(json.results) ? json.results : []);
+      } catch {
+        const data = await standaloneDiscoverApis(q);
+        setLiveResults(Array.isArray(data.results) ? data.results : []);
+      }
+    } catch (err) {
+      setLiveError(err instanceof Error ? err.message : 'Failed to search live APIs.');
+    } finally {
+      setIsSearching(false);
+    }
+  };
+
+  const guessNameFromUrl = (url: string): string => {
+    try {
+      const host = new URL(url).hostname.replace(/^api\./i, '');
+      const main = host.split('.')[0] || host;
+      return `${main.charAt(0).toUpperCase() + main.slice(1)} API`;
+    } catch {
+      return 'Discovered API';
+    }
+  };
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={onClose}
+            className="fixed inset-0 bg-black/75 backdrop-blur-sm"
+          />
+
+          <motion.div
+            initial={{ y: '100%', opacity: 0.6 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: '100%', opacity: 0 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            className="relative z-10 w-full max-w-xl rounded-t-3xl sm:rounded-3xl bg-[#13181E] border border-white/[0.1] p-5 pb-safe max-h-[92dvh] flex flex-col"
+          >
+            <div className="w-10 h-1 rounded-full bg-slate-700 mx-auto mb-3 sm:hidden shrink-0" />
+
+            {/* Header */}
+            <div className="flex items-center justify-between gap-2 mb-3 shrink-0">
+              <div className="flex items-center gap-2">
+                <Compass className="w-5 h-5 text-emerald-400 shrink-0" />
+                <div>
+                  <h2 className="font-display text-base font-semibold text-white">
+                    Free & Trial API Finder
+                  </h2>
+                  <p className="text-[11px] text-slate-400">
+                    Global, China &amp; live web discovery · get your own free keys
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                className="min-h-[40px] min-w-[40px] rounded-xl bg-white/[0.06] hover:bg-white/[0.1] text-slate-300 flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* 3-Way Segmented Switcher */}
+            <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#0B0E11] border border-white/[0.08] mb-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => setTab('directory')}
+                className={`min-h-[38px] px-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors flex items-center justify-center gap-1 whitespace-nowrap ${
+                  tab === 'directory'
+                    ? 'bg-emerald-600 text-white'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Globe className="w-3.5 h-3.5 shrink-0" />
+                <span>Directory ({CURATED_PROVIDERS.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setTab('live');
+                  if (!hasSearchedOnce && !isSearching) {
+                    void runLiveSearch();
+                  }
+                }}
+                className={`min-h-[38px] px-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors flex items-center justify-center gap-1 whitespace-nowrap ${
+                  tab === 'live'
+                    ? 'bg-emerald-600 text-white'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Search className="w-3.5 h-3.5 shrink-0" />
+                <span>API Search</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setTab('promos');
+                  if (!hasSearchedPromos && !isPromoSearching) {
+                    void runPromoSearch();
+                  }
+                }}
+                className={`min-h-[38px] px-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors flex items-center justify-center gap-1 whitespace-nowrap ${
+                  tab === 'promos'
+                    ? 'bg-emerald-600 text-white'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Ticket className="w-3.5 h-3.5 shrink-0" />
+                <span>Promo Codes</span>
+              </button>
+            </div>
+
+            {/* TAB 1: VERIFIED GLOBAL & CHINA DIRECTORY */}
+            {tab === 'directory' && (
+              <>
+                <div className="flex items-center gap-2 rounded-xl bg-[#0B0E11] border border-white/[0.08] px-3 min-h-[40px] mb-2.5 shrink-0">
+                  <Search className="w-4 h-4 text-slate-500 shrink-0" />
+                  <input
+                    type="text"
+                    value={dirSearch}
+                    onChange={(e) => setDirSearch(e.target.value)}
+                    placeholder="Filter by provider, China, Vision, Flux..."
+                    className="w-full bg-transparent text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
+                  />
+                  {dirSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setDirSearch('')}
+                      className="text-slate-400 hover:text-white"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-2 mb-1.5 shrink-0">
+                  {(
+                    [
+                      { id: 'all', label: 'All Regions' },
+                      { id: 'community', label: 'Reddit / Routers' },
+                      { id: 'china', label: 'China / Asia' },
+                      { id: 'global', label: 'Global / US / EU' },
+                      { id: 'vision', label: 'See Pics' },
+                      { id: 'image-gen', label: 'Gen Pics' },
+                      { id: 'roleplay', label: 'Roleplay' },
+                    ] as Array<{ id: DirectoryFilter; label: string }>
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setFilter(f.id)}
+                      className={`min-h-[32px] px-3 rounded-xl border text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                        filter === f.id
+                          ? 'bg-emerald-600 border-emerald-500 text-white'
+                          : 'bg-[#1A2129] border-white/[0.08] text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex-1 min-h-[200px] overflow-y-auto space-y-2.5 pr-0.5">
+                  {filteredDirectory.map((provider) => (
+                    <div
+                      key={provider.id}
+                      className="rounded-2xl bg-[#1A2129] border border-white/[0.08] p-3.5 space-y-2"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold text-white truncate">
+                            {provider.name}
+                          </div>
+                          <div className="text-[11px] text-emerald-400 font-medium mt-0.5">
+                            {provider.country} · {provider.trialOffer}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="text-xs text-slate-300 leading-relaxed">
+                        {provider.strengths}
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 rounded-xl bg-[#0B0E11] border border-white/[0.06] px-2.5 py-1.5">
+                        <span className="text-[11px] font-mono text-slate-300 truncate">
+                          {provider.baseUrl}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyUrl(provider.baseUrl)}
+                          className="text-[11px] text-slate-400 hover:text-white flex items-center gap-1 shrink-0"
+                        >
+                          {copiedUrl === provider.baseUrl ? (
+                            <>
+                              <Check className="w-3 h-3 text-emerald-400" />
+                              <span className="text-emerald-400">Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3 h-3" />
+                              <span>Copy</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+
+                      {testResults[provider.baseUrl] && (
+                        <div
+                          className={`rounded-xl px-2.5 py-1.5 text-[11px] border ${
+                            testResults[provider.baseUrl].status === 'working'
+                              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                              : testResults[provider.baseUrl].status === 'needs-key'
+                              ? 'bg-sky-500/10 border-sky-500/30 text-sky-300'
+                              : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                          }`}
+                        >
+                          {testResults[provider.baseUrl].summary}
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                        <button
+                          type="button"
+                          onClick={() => void handleTestUrl(provider.baseUrl, provider.apiFormat)}
+                          disabled={testingUrl === provider.baseUrl}
+                          className="min-h-[38px] px-3 rounded-xl bg-[#0B0E11] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-medium text-slate-200 flex items-center gap-1.5 disabled:opacity-50"
+                        >
+                          {testingUrl === provider.baseUrl ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400" />
+                          ) : (
+                            <Activity className="w-3.5 h-3.5 text-emerald-400" />
+                          )}
+                          <span>{testingUrl === provider.baseUrl ? 'Testing' : 'Test'}</span>
+                        </button>
+                        <a
+                          href={provider.signupUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="min-h-[38px] px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] text-xs font-medium text-slate-200 flex items-center gap-1.5"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span>Get Free Key</span>
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onPickProvider({
+                              name: provider.name,
+                              baseUrl: provider.baseUrl,
+                              apiFormat: provider.apiFormat,
+                              defaultModel: provider.defaultModel,
+                            });
+                            onClose();
+                          }}
+                          className="flex-1 min-h-[38px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white flex items-center justify-center gap-1.5 whitespace-nowrap"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Use in Profile</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {/* TAB 2: LIVE WEB + GITHUB AUTO-SEARCHER */}
+            {tab === 'live' && (
+              <>
+                <div className="flex items-center gap-2 mb-2 shrink-0">
+                  <div className="flex-1 flex items-center gap-2 rounded-xl bg-[#0B0E11] border border-white/[0.08] px-3 min-h-[42px]">
+                    <Search className="w-4 h-4 text-slate-500 shrink-0" />
+                    <input
+                      type="text"
+                      value={liveQuery}
+                      onChange={(e) => setLiveQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void runLiveSearch();
+                        }
+                      }}
+                      placeholder="Search new trial APIs worldwide..."
+                      className="w-full bg-transparent text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void runLiveSearch()}
+                    disabled={isSearching || !liveQuery.trim()}
+                    className="min-h-[42px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-xs font-semibold text-white flex items-center gap-1.5 shrink-0"
+                  >
+                    {isSearching ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Search className="w-4 h-4" />
+                    )}
+                    <span>{isSearching ? 'Searching' : 'Search'}</span>
+                  </button>
+                </div>
+
+                {/* One-tap discovery presets */}
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-2 mb-1.5 shrink-0">
+                  {QUICK_SEARCH_TOPICS.map((topic) => (
+                    <button
+                      key={topic.label}
+                      type="button"
+                      onClick={() => void runLiveSearch(topic.query)}
+                      disabled={isSearching}
+                      className="min-h-[32px] px-2.5 rounded-xl bg-[#1A2129] hover:bg-[#232D38] border border-white/[0.08] text-[11px] font-medium text-emerald-300 whitespace-nowrap shrink-0"
+                    >
+                      {topic.label}
+                    </button>
+                  ))}
+                </div>
+
+                {liveError && (
+                  <div className="mb-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 px-3 py-2 text-xs text-rose-200 shrink-0">
+                    {liveError}
+                  </div>
+                )}
+
+                {/* Direct Paste & Test Bar for URLs found on Reddit / Telegram / Discord */}
+                <div className="mb-2.5 rounded-2xl bg-[#0B0E11] border border-white/[0.08] p-2.5 space-y-2 shrink-0">
+                  <div className="text-[10px] font-medium text-slate-400 uppercase tracking-wider">
+                    Found a link on Reddit / Telegram / Discord? Paste &amp; Test it
+                  </div>
+                  <div className="flex flex-col sm:flex-row gap-1.5">
+                    <input
+                      type="url"
+                      value={customTestUrl}
+                      onChange={(e) => setCustomTestUrl(e.target.value)}
+                      placeholder="https://api.example.com/v1"
+                      className="flex-1 rounded-xl bg-[#13181E] border border-white/[0.08] px-2.5 py-2 text-xs font-mono text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/50"
+                    />
+                    <input
+                      type="password"
+                      value={customTestKey}
+                      onChange={(e) => setCustomTestKey(e.target.value)}
+                      placeholder="Optional key"
+                      className="sm:w-32 rounded-xl bg-[#13181E] border border-white/[0.08] px-2.5 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/50"
+                    />
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => void handleTestUrl(customTestUrl, 'openai', customTestKey || undefined)}
+                        disabled={!customTestUrl.trim() || testingUrl === customTestUrl.trim()}
+                        className="min-h-[36px] px-3 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] disabled:opacity-40 text-xs font-medium text-emerald-300 flex items-center gap-1.5"
+                      >
+                        {testingUrl === customTestUrl.trim() ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Activity className="w-3.5 h-3.5" />
+                        )}
+                        <span>Test</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!customTestUrl.trim()}
+                        onClick={() => {
+                          const clean = customTestUrl.trim();
+                          if (!clean) return;
+                          onPickProvider({
+                            name: guessNameFromUrl(clean),
+                            baseUrl: clean,
+                            apiFormat: clean.includes('generativelanguage.googleapis.com')
+                              ? 'gemini-native'
+                              : 'openai',
+                            defaultModel: 'gpt-4.1',
+                          });
+                          onClose();
+                        }}
+                        className="min-h-[36px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-xs font-semibold text-white"
+                      >
+                        Use
+                      </button>
+                    </div>
+                  </div>
+                  {customTestUrl.trim() && testResults[customTestUrl.trim()] && (
+                    <div
+                      className={`rounded-xl px-2.5 py-1.5 text-[11px] border ${
+                        testResults[customTestUrl.trim()].status === 'working'
+                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                          : testResults[customTestUrl.trim()].status === 'needs-key'
+                          ? 'bg-sky-500/10 border-sky-500/30 text-sky-300'
+                          : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                      }`}
+                    >
+                      {testResults[customTestUrl.trim()].summary}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex-1 min-h-[200px] overflow-y-auto space-y-2.5 pr-0.5">
+                  {isSearching ? (
+                    <div className="py-12 flex flex-col items-center justify-center text-xs text-slate-400 gap-2">
+                      <Loader2 className="w-5 h-5 text-emerald-400 animate-spin" />
+                      <span>Searching live web &amp; GitHub API directories for Base URLs...</span>
+                    </div>
+                  ) : liveResults.length === 0 ? (
+                    <div className="py-10 text-center text-xs text-slate-400">
+                      Tap Search or pick a topic above to scan live web &amp; GitHub API lists.
+                    </div>
+                  ) : (
+                    liveResults.map((item, idx) => (
+                      <div
+                        key={`${item.url}-${idx}`}
+                        className="rounded-2xl bg-[#1A2129] border border-white/[0.08] p-3.5 space-y-2"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <a
+                              href={item.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-xs sm:text-sm font-semibold text-emerald-300 hover:underline flex items-center gap-1.5"
+                            >
+                              <span className="truncate">{item.title}</span>
+                              <ExternalLink className="w-3 h-3 shrink-0" />
+                            </a>
+                            <div className="text-[10px] font-mono text-slate-400 flex items-center gap-2 mt-0.5">
+                              <span>{item.source}</span>
+                              {typeof item.stars === 'number' && (
+                                <span className="inline-flex items-center gap-0.5 text-amber-300">
+                                  <Star className="w-2.5 h-2.5 fill-current" />
+                                  {item.stars.toLocaleString()}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {item.snippet && (
+                          <p className="text-xs text-slate-300 line-clamp-3 leading-relaxed">
+                            {item.snippet}
+                          </p>
+                        )}
+
+                        {item.detectedBaseUrls.length > 0 && (
+                          <div className="space-y-1.5 pt-1">
+                            <div className="text-[10px] font-medium text-emerald-400 uppercase tracking-wider">
+                              Auto-Extracted Base URLs
+                            </div>
+                            {item.detectedBaseUrls.map((baseUrl) => {
+                              const tr = testResults[baseUrl];
+                              return (
+                                <div key={baseUrl} className="space-y-1">
+                                  <div className="flex items-center justify-between gap-2 rounded-xl bg-[#0B0E11] border border-white/[0.06] px-2.5 py-1.5">
+                                    <span className="text-[11px] font-mono text-slate-200 truncate">
+                                      {baseUrl}
+                                    </span>
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={() => void handleTestUrl(baseUrl)}
+                                        disabled={testingUrl === baseUrl}
+                                        className="px-2 py-1 rounded-lg bg-white/[0.06] text-[10px] text-emerald-300 hover:text-white flex items-center gap-1 disabled:opacity-50"
+                                      >
+                                        {testingUrl === baseUrl ? (
+                                          <Loader2 className="w-3 h-3 animate-spin" />
+                                        ) : (
+                                          <Activity className="w-3 h-3" />
+                                        )}
+                                        <span>Test</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleCopyUrl(baseUrl)}
+                                        className="px-2 py-1 rounded-lg bg-white/[0.06] text-[10px] text-slate-300 hover:text-white"
+                                      >
+                                        {copiedUrl === baseUrl ? 'Copied' : 'Copy'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          onPickProvider({
+                                            name: guessNameFromUrl(baseUrl),
+                                            baseUrl,
+                                            apiFormat: baseUrl.includes('generativelanguage.googleapis.com')
+                                              ? 'gemini-native'
+                                              : 'openai',
+                                            defaultModel: 'gpt-4.1',
+                                          });
+                                          onClose();
+                                        }}
+                                        className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-[10px] font-semibold text-white"
+                                      >
+                                        Use
+                                      </button>
+                                    </div>
+                                  </div>
+                                  {tr && (
+                                    <div
+                                      className={`rounded-lg px-2.5 py-1 text-[10px] border ${
+                                        tr.status === 'working'
+                                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                                          : tr.status === 'needs-key'
+                                          ? 'bg-sky-500/10 border-sky-500/30 text-sky-300'
+                                          : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                                      }`}
+                                    >
+                                      {tr.summary}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
+              </>
+            )}
+
+            {/* TAB 3: MULTILINGUAL PROMO, VOUCHER & BONUS CODE SCOURER + LIVE CHECKER */}
+            {tab === 'promos' && (
+              <>
+                <div className="flex items-center gap-2 mb-2 shrink-0">
+                  <div className="flex-1 flex items-center gap-2 rounded-xl bg-[#0B0E11] border border-white/[0.08] px-3 min-h-[42px]">
+                    <Ticket className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <input
+                      type="text"
+                      value={promoQuery}
+                      onChange={(e) => setPromoQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void runPromoSearch();
+                        }
+                      }}
+                      placeholder="Provider or keyword (OpenRouter, DeepSeek, 优惠码, промокод...)"
+                      className="w-full bg-transparent text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void runPromoSearch()}
+                    disabled={isPromoSearching}
+                    className="min-h-[42px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-xs font-semibold text-white flex items-center gap-1.5 shrink-0"
+                  >
+                    {isPromoSearching ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Search className="w-4 h-4" />
+                    )}
+                    <span>{isPromoSearching ? 'Scouring' : 'Scour'}</span>
+                  </button>
+                </div>
+
+                {/* Source Channel Filter */}
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1.5 shrink-0">
+                  {(
+                    [
+                      { id: 'all', label: 'All Sources' },
+                      { id: 'x', label: 'X (Twitter)' },
+                      { id: 'telegram', label: 'Telegram' },
+                      { id: 'discord', label: 'Discord' },
+                      { id: 'reddit', label: 'Reddit' },
+                      { id: 'github', label: 'GitHub' },
+                    ] as Array<{ id: PromoScope; label: string }>
+                  ).map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => {
+                        setPromoScope(s.id);
+                        void runPromoSearch(promoQuery, s.id, promoLang);
+                      }}
+                      className={`min-h-[30px] px-2.5 rounded-xl border text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors ${
+                        promoScope === s.id
+                          ? 'bg-emerald-600 border-emerald-500 text-white'
+                          : 'bg-[#1A2129] border-white/[0.08] text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Language Filter + Auto Live-Check Toggle */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 mb-1.5 border-b border-white/[0.06] shrink-0">
+                  <div className="flex items-center gap-1.5 overflow-x-auto">
+                    {(
+                      [
+                        { id: 'all', label: 'Any Lang' },
+                        { id: 'en', label: 'English' },
+                        { id: 'zh', label: '中文' },
+                        { id: 'ru', label: 'Русский' },
+                      ] as Array<{ id: PromoLangFilter; label: string }>
+                    ).map((l) => (
+                      <button
+                        key={l.id}
+                        type="button"
+                        onClick={() => {
+                          setPromoLang(l.id);
+                          void runPromoSearch(promoQuery, promoScope, l.id);
+                        }}
+                        className={`min-h-[28px] px-2.5 rounded-lg border text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors ${
+                          promoLang === l.id
+                            ? 'bg-white/[0.14] border-white/[0.25] text-white'
+                            : 'bg-[#0B0E11] border-white/[0.08] text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        {l.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setAutoLiveCheck((v) => !v)}
+                      className={`min-h-[28px] px-2.5 rounded-lg border text-[11px] font-medium flex items-center gap-1 transition-colors ${
+                        autoLiveCheck
+                          ? 'bg-emerald-600/20 border-emerald-500/40 text-emerald-300'
+                          : 'bg-[#0B0E11] border-white/[0.08] text-slate-400'
+                      }`}
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      <span>Auto-Check {autoLiveCheck ? 'ON' : 'OFF'}</span>
+                    </button>
+
+                    {promoResults.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => void handleCheckAllPromos()}
+                        disabled={isCheckingAllPromos}
+                        className="min-h-[28px] px-2.5 rounded-lg bg-[#1A2129] hover:bg-[#232D38] border border-white/[0.08] text-[11px] font-medium text-emerald-300 flex items-center gap-1 disabled:opacity-50"
+                      >
+                        {isCheckingAllPromos ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <Activity className="w-3 h-3" />
+                        )}
+                        <span>Check All</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {promoError && (
+                  <div className="mb-2 rounded-xl bg-rose-500/15 border border-rose-500/30 px-3 py-2 text-xs text-rose-200 shrink-0">
+                    {promoError}
+                  </div>
+                )}
+
+                {/* Paste & Live Check any Code, Link, or API Endpoint */}
+                <div className="mb-2.5 rounded-2xl bg-[#0B0E11] border border-white/[0.08] p-2.5 space-y-2 shrink-0">
+                  <div className="text-[10px] font-medium text-slate-400 uppercase tracking-wider">
+                    Live Checker · Paste promo code, X/Telegram/Discord link, or API URL
+                  </div>
+                  <div className="flex flex-col sm:flex-row gap-1.5">
+                    <input
+                      type="text"
+                      value={pastePromoInput}
+                      onChange={(e) => setPastePromoInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void handleCheckPastedPromo();
+                        }
+                      }}
+                      placeholder="Code (e.g. WELCOME20) or https://t.me/... / https://api..."
+                      className="flex-1 rounded-xl bg-[#13181E] border border-white/[0.08] px-2.5 py-2 text-xs font-mono text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/50"
+                    />
+                    <input
+                      type="password"
+                      value={pastePromoKey}
+                      onChange={(e) => setPastePromoKey(e.target.value)}
+                      placeholder="Optional API key"
+                      className="sm:w-32 rounded-xl bg-[#13181E] border border-white/[0.08] px-2.5 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/50"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleCheckPastedPromo()}
+                      disabled={!pastePromoInput.trim() || isCheckingPasted}
+                      className="min-h-[36px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-xs font-semibold text-white flex items-center justify-center gap-1.5 shrink-0"
+                    >
+                      {isCheckingPasted ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Activity className="w-3.5 h-3.5" />
+                      )}
+                      <span>Live Check</span>
+                    </button>
+                  </div>
+
+                  {pastedCheckResult && (
+                    <div
+                      className={`rounded-xl px-2.5 py-2 text-[11px] border space-y-1.5 ${
+                        pastedCheckResult.verdict === 'live'
+                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                          : pastedCheckResult.verdict === 'needs-key'
+                          ? 'bg-sky-500/10 border-sky-500/30 text-sky-300'
+                          : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                      }`}
+                    >
+                      <div>{pastedCheckResult.summary}</div>
+                      {pastedCheckResult.foundCodes.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 pt-0.5">
+                          {pastedCheckResult.foundCodes.map((c) => (
+                            <button
+                              key={c}
+                              type="button"
+                              onClick={() => handleCopyUrl(c)}
+                              className="px-2 py-0.5 rounded-md bg-black/30 border border-white/15 font-mono text-[10px] text-white flex items-center gap-1"
+                            >
+                              <span>{c}</span>
+                              <Copy className="w-2.5 h-2.5" />
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Discovered Promo & Voucher Results */}
+                <div className="flex-1 min-h-[200px] overflow-y-auto space-y-2.5 pr-0.5">
+                  {isPromoSearching ? (
+                    <div className="py-12 flex flex-col items-center justify-center text-xs text-slate-400 gap-2 text-center px-4">
+                      <Loader2 className="w-5 h-5 text-emerald-400 animate-spin" />
+                      <span>
+                        Scouring X, Telegram, Discord, Reddit &amp; GitHub across languages and checking live status...
+                      </span>
+                    </div>
+                  ) : promoResults.length === 0 ? (
+                    <div className="py-10 text-center text-xs text-slate-400">
+                      Tap Scour or pick a source/language above to hunt fresh API promo &amp; voucher codes.
+                    </div>
+                  ) : (
+                    promoResults.map((item) => {
+                      const liveCheck = promoChecks[item.id];
+                      const effectiveStatus = liveCheck
+                        ? liveCheck.verdict
+                        : item.freshnessStatus === 'active'
+                        ? 'live'
+                        : item.freshnessStatus === 'expired'
+                        ? 'expired'
+                        : 'unchecked';
+
+                      const badgeClass =
+                        effectiveStatus === 'live'
+                          ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                          : effectiveStatus === 'needs-key'
+                          ? 'bg-sky-500/15 border-sky-500/35 text-sky-300'
+                          : effectiveStatus === 'expired'
+                          ? 'bg-rose-500/15 border-rose-500/35 text-rose-300'
+                          : 'bg-amber-500/15 border-amber-500/35 text-amber-300';
+
+                      const badgeLabel =
+                        effectiveStatus === 'live'
+                          ? 'LIVE / ACTIVE'
+                          : effectiveStatus === 'needs-key'
+                          ? 'ONLINE · CHECK CODE'
+                          : effectiveStatus === 'expired'
+                          ? 'EXPIRED / DOWN'
+                          : 'UNCHECKED';
+
+                      return (
+                        <div
+                          key={item.id}
+                          className="rounded-2xl bg-[#1A2129] border border-white/[0.08] p-3.5 space-y-2"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                                <span
+                                  className={`px-2 py-0.5 rounded-md border text-[10px] font-semibold tracking-wide ${badgeClass}`}
+                                >
+                                  {badgeLabel}
+                                </span>
+                                <span className="px-1.5 py-0.5 rounded-md bg-white/[0.07] text-[10px] font-mono text-slate-300">
+                                  {item.platform}
+                                </span>
+                                <span className="px-1.5 py-0.5 rounded-md bg-white/[0.07] text-[10px] font-mono text-slate-300">
+                                  {item.language}
+                                </span>
+                                {item.postedHint && (
+                                  <span className="text-[10px] font-mono text-slate-500">
+                                    {item.postedHint}
+                                  </span>
+                                )}
+                              </div>
+
+                              <a
+                                href={item.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-xs sm:text-sm font-semibold text-emerald-300 hover:underline flex items-center gap-1.5"
+                              >
+                                <span className="truncate">{item.title}</span>
+                                <ExternalLink className="w-3 h-3 shrink-0" />
+                              </a>
+                              <div className="text-[10px] font-mono text-slate-400 truncate mt-0.5">
+                                {item.source}
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => void handleLiveCheckItem(item)}
+                              disabled={checkingPromoId === item.id}
+                              className="min-h-[32px] px-2.5 rounded-xl bg-[#0B0E11] hover:bg-white/[0.08] border border-white/[0.08] text-[11px] font-medium text-emerald-300 flex items-center gap-1 shrink-0 disabled:opacity-50"
+                            >
+                              {checkingPromoId === item.id ? (
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                              ) : (
+                                <Activity className="w-3 h-3" />
+                              )}
+                              <span>Live Check</span>
+                            </button>
+                          </div>
+
+                          {item.snippet && (
+                            <p className="text-xs text-slate-300 line-clamp-3 leading-relaxed">
+                              {item.snippet}
+                            </p>
+                          )}
+
+                          <div className="text-[11px] text-slate-400">
+                            {liveCheck ? liveCheck.summary : item.statusReason}
+                          </div>
+
+                          {item.promoCodes.length > 0 && (
+                            <div className="space-y-1 pt-0.5">
+                              <div className="text-[10px] font-medium text-emerald-400 uppercase tracking-wider">
+                                Spotted Promo / Voucher Codes
+                              </div>
+                              <div className="flex flex-wrap gap-1.5">
+                                {item.promoCodes.map((code) => (
+                                  <button
+                                    key={code}
+                                    type="button"
+                                    onClick={() => handleCopyUrl(code)}
+                                    className="px-2.5 py-1 rounded-lg bg-[#0B0E11] hover:bg-white/[0.08] border border-emerald-500/35 text-xs font-mono text-emerald-300 flex items-center gap-1.5"
+                                  >
+                                    <span>{code}</span>
+                                    {copiedUrl === code ? (
+                                      <Check className="w-3 h-3 text-emerald-400" />
+                                    ) : (
+                                      <Copy className="w-3 h-3 text-slate-400" />
+                                    )}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {item.detectedBaseUrls.length > 0 && (
+                            <div className="space-y-1 pt-0.5">
+                              <div className="text-[10px] font-medium text-slate-400 uppercase tracking-wider">
+                                Detected API Base URLs
+                              </div>
+                              {item.detectedBaseUrls.map((baseUrl) => (
+                                <div
+                                  key={baseUrl}
+                                  className="flex items-center justify-between gap-2 rounded-xl bg-[#0B0E11] border border-white/[0.06] px-2.5 py-1.5"
+                                >
+                                  <span className="text-[11px] font-mono text-slate-200 truncate">
+                                    {baseUrl}
+                                  </span>
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() => void handleTestUrl(baseUrl)}
+                                      disabled={testingUrl === baseUrl}
+                                      className="px-2 py-1 rounded-lg bg-white/[0.06] text-[10px] text-emerald-300 hover:text-white flex items-center gap-1 disabled:opacity-50"
+                                    >
+                                      {testingUrl === baseUrl ? (
+                                        <Loader2 className="w-3 h-3 animate-spin" />
+                                      ) : (
+                                        <Activity className="w-3 h-3" />
+                                      )}
+                                      <span>Test</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        onPickProvider({
+                                          name: guessNameFromUrl(baseUrl),
+                                          baseUrl,
+                                          apiFormat: baseUrl.includes('generativelanguage.googleapis.com')
+                                            ? 'gemini-native'
+                                            : 'openai',
+                                          defaultModel: 'gpt-4.1',
+                                        });
+                                        onClose();
+                                      }}
+                                      className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-[10px] font-semibold text-white"
+                                    >
+                                      Use
+                                    </button>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          {item.redeemUrls.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5 pt-0.5">
+                              {item.redeemUrls.slice(0, 3).map((rUrl) => (
+                                <a
+                                  key={rUrl}
+                                  href={rUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="px-2.5 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-[10px] font-mono text-sky-300 flex items-center gap-1 max-w-full truncate"
+                                >
+                                  <ExternalLink className="w-3 h-3 shrink-0" />
+                                  <span className="truncate">{rUrl}</span>
+                                </a>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </>
+            )}
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
+  );
+};

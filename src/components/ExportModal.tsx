@@ -1,0 +1,187 @@
+import React, { useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { Download, FileJson, FileText, Image as ImageIcon, X } from 'lucide-react';
+import { Conversation } from '../types/chat';
+import {
+  exportConversationAsJson,
+  exportConversationAsPng,
+  exportConversationAsText,
+  exportImageAttachment,
+} from '../utils/exportUtils';
+
+interface ExportModalProps {
+  open: boolean;
+  onClose: () => void;
+  conversation: Conversation | null;
+}
+
+export const ExportModal: React.FC<ExportModalProps> = ({
+  open,
+  onClose,
+  conversation,
+}) => {
+  const [renderingPng, setRenderingPng] = useState(false);
+  const [statusMsg, setStatusMsg] = useState('');
+
+  const imageAttachments = useMemo(() => {
+    if (!conversation) return [];
+    return conversation.messages.flatMap((m) =>
+      (m.attachments || []).filter((a) => a.kind === 'image' && a.dataUrl)
+    );
+  }, [conversation]);
+
+  if (!conversation) return null;
+
+  const handleExportPng = async () => {
+    setRenderingPng(true);
+    setStatusMsg('');
+    try {
+      await exportConversationAsPng(conversation);
+      setStatusMsg('Conversation photo exported.');
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : 'Could not render image.');
+    } finally {
+      setRenderingPng(false);
+    }
+  };
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={onClose}
+            className="fixed inset-0 bg-black/70 backdrop-blur-sm"
+          />
+
+          <motion.div
+            initial={{ y: '100%', opacity: 0.6 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: '100%', opacity: 0 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            className="relative z-10 w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-[#13181E] border border-white/[0.1] p-5 pb-safe max-h-[85dvh] overflow-y-auto"
+          >
+            <div className="w-10 h-1 rounded-full bg-slate-700 mx-auto mb-4 sm:hidden" />
+
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="font-display text-base font-semibold text-white">
+                Export Conversation
+              </h2>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close export dialog"
+                className="min-h-[44px] min-w-[44px] rounded-full bg-white/[0.06] hover:bg-white/[0.1] flex items-center justify-center text-slate-300"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-400 mb-4 truncate">
+              {conversation.title} · {conversation.messages.length} messages
+            </p>
+
+            {statusMsg && (
+              <div className="mb-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 px-3 py-2 text-xs text-emerald-300">
+                {statusMsg}
+              </div>
+            )}
+
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  exportConversationAsJson(conversation);
+                  setStatusMsg('JSON file downloaded.');
+                }}
+                className="w-full min-h-[60px] rounded-2xl bg-[#1A2129] hover:bg-[#212A34] border border-white/[0.08] px-4 py-3 flex items-center gap-3.5 text-left transition-colors"
+              >
+                <div className="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center shrink-0">
+                  <FileJson className="w-5 h-5" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-medium text-white">Export as JSON (.json)</div>
+                  <div className="text-xs text-slate-400">
+                    Full structured history, thinking traces & re-importable
+                  </div>
+                </div>
+                <Download className="w-4 h-4 text-slate-400 shrink-0" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  exportConversationAsText(conversation);
+                  setStatusMsg('Text file downloaded.');
+                }}
+                className="w-full min-h-[60px] rounded-2xl bg-[#1A2129] hover:bg-[#212A34] border border-white/[0.08] px-4 py-3 flex items-center gap-3.5 text-left transition-colors"
+              >
+                <div className="w-10 h-10 rounded-xl bg-sky-500/15 text-sky-400 flex items-center justify-center shrink-0">
+                  <FileText className="w-5 h-5" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-medium text-white">Export as Text (.txt)</div>
+                  <div className="text-xs text-slate-400">
+                    Clean readable transcript for notes or sharing
+                  </div>
+                </div>
+                <Download className="w-4 h-4 text-slate-400 shrink-0" />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleExportPng}
+                disabled={renderingPng}
+                className="w-full min-h-[60px] rounded-2xl bg-[#1A2129] hover:bg-[#212A34] border border-white/[0.08] px-4 py-3 flex items-center gap-3.5 text-left transition-colors disabled:opacity-50"
+              >
+                <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center shrink-0">
+                  <ImageIcon className="w-5 h-5" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-medium text-white">
+                    {renderingPng ? 'Rendering Photo...' : 'Export as Photo (.png)'}
+                  </div>
+                  <div className="text-xs text-slate-400">
+                    High-contrast dark-mode conversation image card
+                  </div>
+                </div>
+                <Download className="w-4 h-4 text-slate-400 shrink-0" />
+              </button>
+            </div>
+
+            {imageAttachments.length > 0 && (
+              <div className="mt-5">
+                <p className="text-xs font-medium text-slate-400 mb-2">
+                  Attached Photos ({imageAttachments.length})
+                </p>
+                <div className="grid grid-cols-3 gap-2">
+                  {imageAttachments.map((img) => (
+                    <button
+                      key={img.id}
+                      type="button"
+                      onClick={() => exportImageAttachment(img.dataUrl!, img.name)}
+                      className="group relative rounded-xl overflow-hidden border border-white/[0.1] aspect-square bg-[#0B0E11]"
+                    >
+                      <img
+                        src={img.dataUrl}
+                        alt={img.name}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
+                      <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                        <Download className="w-5 h-5 text-white" />
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
+  );
+};
