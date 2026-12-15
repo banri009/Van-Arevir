@@ -337,10 +337,131 @@ function stripLeadingSearchCommand(text: string): string {
     .trim();
 }
 
+const CONVERSATIONAL_FILLER_RE =
+  /^(?:ok(?:ay)?|k|kk|thanks?(?:\s+you)?|thx|ty|nice|cool|great|awesome|got\s+it|alright|sure|yes|yeah|yep|yup|no|nope|nah|maybe|lol|lmao|haha+|oh+|ah+|hmm+|wait|stop|continue|go\s+on|keep\s+going|more|next|elaborate|explain(?:\s+(?:more|that|this|again))?|why\??|how\??|really\??|what\??|huh\??|try\s+again|do\s+it\s+again|never\s+mind|nvm|i\s+see|makes\s+sense)[.!?\s]*$/i;
+
+const META_EDIT_OR_CHAT_REPLY_RE =
+  /\b(?:rewrite|rephrase|shorten|expand|summarize|translate|proofread|edit\s+(?:this|that|it)|fix\s+(?:this|that|it|the\s+(?:code|bug|typo|grammar|error))|make\s+(?:it|this|that)\s+(?:shorter|longer|better|simpler|darker|funnier|clearer|more)|change\s+(?:the|this|that)|stay\s+on\s+topic|not\s+related|unrelated|off[\s-]?topic|wrong\s+(?:topic|answer)|that'?s\s+not\s+what\s+i|i\s+meant|what\s+did\s+you\s+mean|explain\s+(?:this|that|your|more)|tell\s+me\s+more\s+about\s+(?:this|that)|in\s+character|continue\s+(?:the\s+)?(?:story|rp|roleplay|scene|chat)|don'?t\s+search|stop\s+searching)\b/i;
+
+const REFERENTIAL_FOLLOWUP_RE =
+  /\b(?:it|its|it'?s|that|this|those|these|they|them|their|he|him|his|she|her|hers|same\s+(?:one|thing|game|app|show|anime|character)|above|earlier|previous|the\s+(?:game|app|site|website|model|api|bot|character|anime|manga|manhwa|novel|book|movie|film|show|series|episode|season|song|phone|device|company|story)|season\s*\d+|part\s*\d+|episode\s*\d+|chapter\s*\d+)\b/i;
+
+const FACTUAL_OR_LOOKUP_SIGNAL_RE =
+  /[?？]|\b(?:who|what|when|where|why|how|which|latest|news|today|current|recent|price|cost|release(?:\s+date)?|launched?|update|version|download|install|link|url|website|official|wiki|specs?|review|vs\.?|versus|compare|recommend|best|top|free|promo|code|meaning|definition|weather|score|standings?|cast|author|creator|developer|2024|2025|2026|2027)\b/i;
+
+const PRONOUN_OR_FILLER_TOKENS = new Set([
+  ...SEARCH_META_STOPWORDS,
+  'what', 'when', 'where', 'who', 'whom', 'whose', 'which', 'how', 'is', 'are', 'was', 'were',
+  'be', 'been', 'being', 'have', 'has', 'had', 'does', 'should', 'would', 'may', 'might', 'must',
+  'there', 'here', 'their', 'theirs', 'they', 'them', 'these', 'those', 'this', 'that', 'it', 'its',
+  'he', 'him', 'his', 'she', 'her', 'hers', 'we', 'us', 'our', 'ours', 'you', 'your', 'yours',
+  'so', 'but', 'or', 'if', 'as', 'at', 'by', 'from', 'with', 'into', 'than', 'then', 'only',
+  'also', 'very', 'more', 'most', 'some', 'any', 'all', 'much', 'many', 'well', 'even', 'still',
+  'make', 'made', 'give', 'take', 'want', 'need', 'think', 'know', 'mean', 'meant', 'say', 'said',
+  'tell', 'told', 'explain', 'help', 'work', 'works', 'working', 'wrong', 'right', 'good', 'bad',
+  'new', 'old', 'real', 'true', 'false', 'related', 'topic', 'chat', 'conversation', 'words', 'put',
+  'response', 'respond', 'responding', 'message', 'reply', 'replied', 'part', 'thing', 'things',
+  'stuff', 'something', 'anything', 'nothing', 'everything', 'someone', 'anyone', 'way', 'kind',
+]);
+
+function extractConversationTopicAnchor(
+  previousMessages: ChatMessage[],
+  conversationTitle?: string
+): string {
+  const candidates: string[] = [];
+
+  // 1. Conversation title if meaningful (not default placeholder)
+  const cleanTitle = (conversationTitle || '').trim();
+  if (
+    cleanTitle &&
+    !/^(?:new\s+chat|untitled|chat|conversation)$/i.test(cleanTitle) &&
+    !PURE_DATE_CHECK_RE.test(cleanTitle)
+  ) {
+    candidates.push(cleanTitle);
+  }
+
+  // 2. Scan recent user + assistant messages (latest first) for substantive subject words
+  const recent = previousMessages.slice(-6).reverse();
+  for (const msg of recent) {
+    if (!msg.content) continue;
+    const raw = msg.content.trim();
+    if (!raw || PURE_DATE_CHECK_RE.test(raw) || CONVERSATIONAL_FILLER_RE.test(raw)) continue;
+    if (msg.role === 'user') {
+      // Take first meaningful sentence / phrase from user's prior substantive message
+      const firstLine = stripLeadingSearchCommand(raw.split(/[\r\n]+/)[0] || raw);
+      const meaningful = firstLine
+        .replace(/(?:https?:\/\/|www\.)\S+/gi, ' ')
+        .replace(/[^\p{L}\p{N}\s-]/gu, ' ')
+        .split(/\s+/)
+        .filter((w) => w.length > 1 && !PRONOUN_OR_FILLER_TOKENS.has(w.toLowerCase()));
+      if (meaningful.length >= 1) {
+        candidates.push(meaningful.slice(0, 6).join(' '));
+        if (candidates.length >= 2) break;
+      }
+    } else if (msg.role === 'assistant' && candidates.length === 0) {
+      // Fall back to capitalized proper nouns/titles from assistant's recent message if needed
+      const properMatches = raw.match(/\b[A-Z][a-zA-Z0-9-]{2,}(?:\s+[A-Z][a-zA-Z0-9-]{2,}){0,2}\b/g) || [];
+      const filteredProper = properMatches.filter(
+        (p) => !PRONOUN_OR_FILLER_TOKENS.has(p.toLowerCase())
+      );
+      if (filteredProper.length > 0) {
+        candidates.push(filteredProper.slice(0, 2).join(' '));
+      }
+    }
+  }
+
+  // Deduplicate tokens while keeping order
+  const seen = new Set<string>();
+  const anchorWords: string[] = [];
+  for (const c of candidates) {
+    const words = c
+      .replace(/[^\p{L}\p{N}\s-]/gu, ' ')
+      .split(/\s+/)
+      .filter((w) => w.length > 1 && !PRONOUN_OR_FILLER_TOKENS.has(w.toLowerCase()));
+    for (const w of words) {
+      const low = w.toLowerCase();
+      if (!seen.has(low)) {
+        seen.add(low);
+        anchorWords.push(w);
+        if (anchorWords.length >= 6) break;
+      }
+    }
+    if (anchorWords.length >= 6) break;
+  }
+
+  return anchorWords.join(' ');
+}
+
+function mergeAnchorWithQuery(anchor: string, queryText: string): string {
+  const cleanedQuery = stripLeadingSearchCommand(queryText)
+    .replace(/[^\p{L}\p{N}\s?!-]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!anchor) return cleanedQuery.slice(0, 200);
+
+  const anchorLower = new Set(anchor.toLowerCase().split(/\s+/));
+  const querySpecific = cleanedQuery
+    .split(/\s+/)
+    .filter((w) => {
+      const low = w.toLowerCase().replace(/[?!]+$/, '');
+      if (!low || anchorLower.has(low)) return false;
+      // Drop hanging pronouns when prepending the real subject
+      if (/^(?:it|its|that|this|those|these|they|them|their|he|him|his|she|her|hers)$/i.test(low)) {
+        return false;
+      }
+      return true;
+    })
+    .join(' ');
+
+  return `${anchor}${querySpecific ? ` ${querySpecific}` : ''}`.trim().slice(0, 200);
+}
+
 export function resolveWebSearchIntent(
   rawText: string,
   previousMessages: ChatMessage[],
-  webSearchEnabled: boolean
+  webSearchEnabled: boolean,
+  options?: { conversationTitle?: string; hasAttachments?: boolean }
 ): string | null {
   const trimmed = rawText.trim();
   if (!trimmed) return null;
@@ -348,14 +469,47 @@ export function resolveWebSearchIntent(
   const explicitRequest = EXPLICIT_SEARCH_INTENT_RE.test(trimmed);
   if (!webSearchEnabled && !explicitRequest) return null;
 
-  const topicTokens = extractTopicTokens(trimmed);
-  if (topicTokens.length >= 2) {
-    const cleaned = stripLeadingSearchCommand(trimmed);
+  // Never trigger auto-search on conversational filler, reactions, editing instructions,
+  // or attachment-only prompts unless the user explicitly asked to search the web.
+  if (!explicitRequest) {
+    if (CONVERSATIONAL_FILLER_RE.test(trimmed)) return null;
+    if (META_EDIT_OR_CHAT_REPLY_RE.test(trimmed)) return null;
+    if (options?.hasAttachments && trimmed.split(/\s+/).length <= 16) return null;
+    // Skip conversational statements/opinions that lack question or real-world lookup cues
+    const wordCount = trimmed.split(/\s+/).length;
+    if (wordCount <= 4 && !FACTUAL_OR_LOOKUP_SIGNAL_RE.test(trimmed)) return null;
+    if (!FACTUAL_OR_LOOKUP_SIGNAL_RE.test(trimmed) && previousMessages.length > 0) {
+      // Mid-conversation non-question reply (e.g., roleplay turn or casual chat response)
+      return null;
+    }
+  }
+
+  const topicAnchor = extractConversationTopicAnchor(previousMessages, options?.conversationTitle);
+  const cleaned = stripLeadingSearchCommand(trimmed);
+  const meaningfulTokens = cleaned
+    .replace(/[^\p{L}\p{N}\s-]/gu, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length > 1 && !PRONOUN_OR_FILLER_TOKENS.has(w.toLowerCase()));
+
+  const isReferential = REFERENTIAL_FOLLOWUP_RE.test(trimmed) || meaningfulTokens.length < 2;
+
+  // If the user is referring back to the conversation ("when did it release?", "search about that",
+  // "who is he?", "what about season 2?"), anchor the search to the active conversation topic.
+  if (isReferential && topicAnchor) {
+    const anchored = mergeAnchorWithQuery(topicAnchor, trimmed);
+    if (anchored.length >= 3) return anchored;
+  }
+
+  if (meaningfulTokens.length >= 2) {
     return (cleaned.length >= 3 ? cleaned : trimmed).slice(0, 200);
   }
 
-  // Vague follow-up like "use your live search" or "look at internet then and back at me"
-  // First pass: find the latest substantive non-date user question
+  // Vague explicit follow-up with no topic words (e.g., "search online" / "look it up")
+  if (topicAnchor) {
+    return topicAnchor.slice(0, 200);
+  }
+
+  // Legacy fallback: find the latest substantive non-date user question
   for (let i = previousMessages.length - 1; i >= 0; i--) {
     const msg = previousMessages[i];
     if (msg.role !== 'user' || !msg.content) continue;
@@ -369,18 +523,7 @@ export function resolveWebSearchIntent(
     }
   }
 
-  // Second pass: allow any prior user question if all previous turns were date checks
-  for (let i = previousMessages.length - 1; i >= 0; i--) {
-    const msg = previousMessages[i];
-    if (msg.role !== 'user' || !msg.content) continue;
-    const prevClean = stripLeadingSearchCommand(msg.content);
-    if (prevClean.length >= 3 && extractTopicTokens(msg.content).length >= 1) {
-      return prevClean.slice(0, 200);
-    }
-  }
-
-  const fallback = stripLeadingSearchCommand(trimmed);
-  return fallback.length >= 3 ? fallback.slice(0, 200) : trimmed.slice(0, 200);
+  return explicitRequest ? (cleaned.length >= 3 ? cleaned : trimmed).slice(0, 200) : null;
 }
 
 export async function extractPdfText(base64Data: string): Promise<{
@@ -700,7 +843,7 @@ function buildTextWithAttachments(msg: ChatMessage, maxAttachmentChars: number):
           })
           .join('\n\n');
         parts.push(
-          `\n[Live Web Search Results — retrieved live from the internet for this message. Use these sources and cite their real URLs directly; do not say you cannot access the internet.]\n${formatted}`
+          `\n[Live Web Search Results — retrieved from the internet for this message. Only use and cite sources that are directly relevant to the user's question and conversation topic; completely ignore any unrelated results.]\n${formatted}`
         );
       } else if (att.kind === 'link' && att.linkMeta) {
         if (att.linkMeta.error) {

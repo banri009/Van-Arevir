@@ -542,7 +542,10 @@ export default function App() {
         );
       const searchQuery = isDedicatedImageModel
         ? null
-        : resolveWebSearchIntent(rawText, prevMessages, settings.webSearchEnabled);
+        : resolveWebSearchIntent(rawText, prevMessages, settings.webSearchEnabled, {
+            conversationTitle: baseConv.title,
+            hasAttachments: currentPending.length > 0 || newUrls.length > 0,
+          });
 
       let enrichedConv = baseConv;
       if (newUrls.length > 0 || searchQuery) {

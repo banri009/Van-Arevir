@@ -38,6 +38,7 @@ export const JANITOR_CONCEPT_TAGS: Array<{ label: string; group: 'source' | 'ton
   { label: 'Dark Romance', group: 'tone' },
   { label: 'Romance', group: 'genre' },
   { label: 'Fluff', group: 'genre' },
+  { label: 'Slice of Life', group: 'genre' },
   { label: 'Comedy', group: 'genre' },
   { label: 'Mystery', group: 'genre' },
   { label: 'Horror', group: 'genre' },
