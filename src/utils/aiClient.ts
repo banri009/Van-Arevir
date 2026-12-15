@@ -31,29 +31,38 @@ export interface FormattedModelDisplay {
   isFree: boolean;
 }
 
-export function formatModelDisplay(rawId: string): FormattedModelDisplay {
+export function formatModelDisplay(rawId: string, explicitIsFree?: boolean): FormattedModelDisplay {
   const trimmed = (rawId || '').trim();
   if (!trimmed) {
     return { shortName: 'Select model', namespace: '', isFree: false };
   }
 
   let working = trimmed;
-  let isFree = false;
+  let isFree = Boolean(explicitIsFree);
 
   if (/:free$/i.test(working)) {
     isFree = true;
     working = working.replace(/:free$/i, '');
+  } else if (/(?:\(|\[)\s*free\s*(?:\)|\])$/i.test(working)) {
+    isFree = true;
+    working = working.replace(/\s*(?:\(|\[)\s*free\s*(?:\)|\])$/i, '').trim();
   }
 
   const segments = working.split('/').filter(Boolean);
   if (segments.length <= 1) {
+    if (!isFree && /^(?:free[-_]|.*[-_]free$)/i.test(working)) {
+      isFree = true;
+    }
     return { shortName: working, namespace: '', isFree };
   }
 
   const shortName = segments[segments.length - 1];
   const prefixParts = segments.slice(0, -1);
 
-  if (prefixParts.some((p) => p.toLowerCase() === 'free')) {
+  if (
+    prefixParts.some((p) => p.toLowerCase() === 'free') ||
+    /(?:^|[-_])free(?:$|[-_])/i.test(shortName)
+  ) {
     isFree = true;
   }
 
@@ -80,8 +89,8 @@ export function formatModelDisplay(rawId: string): FormattedModelDisplay {
   };
 }
 
-export function getShortModelName(rawId: string): string {
-  const { shortName, isFree } = formatModelDisplay(rawId);
+export function getShortModelName(rawId: string, explicitIsFree?: boolean): string {
+  const { shortName, isFree } = formatModelDisplay(rawId, explicitIsFree);
   return isFree ? `${shortName} (free)` : shortName;
 }
 
@@ -979,6 +988,115 @@ export interface RawModelMetadata {
   supportedMethods?: string[];
   capabilitiesObj?: Record<string, unknown>;
   type?: string;
+  pricing?: Record<string, unknown>;
+  isFreeFlag?: boolean;
+  tier?: string;
+  tags?: string[];
+  cost?: unknown;
+  price?: unknown;
+  credits?: unknown;
+}
+
+function isZeroPriceValue(val: unknown): boolean {
+  if (val === 0) return true;
+  if (typeof val === 'string') {
+    const cleaned = val.trim().replace(/^\$/, '');
+    if (!cleaned) return false;
+    const num = Number(cleaned);
+    return Number.isFinite(num) && num === 0;
+  }
+  return false;
+}
+
+function isPositivePriceValue(val: unknown): boolean {
+  if (typeof val === 'number') return Number.isFinite(val) && val > 0;
+  if (typeof val === 'string') {
+    const cleaned = val.trim().replace(/^\$/, '');
+    if (!cleaned) return false;
+    const num = Number(cleaned);
+    return Number.isFinite(num) && num > 0;
+  }
+  return false;
+}
+
+export function detectIsFreeModel(meta: RawModelMetadata): boolean {
+  if (meta.isFreeFlag === true) return true;
+
+  const idLower = (meta.id || '').trim().toLowerCase();
+  if (
+    /:free$/i.test(idLower) ||
+    /(?:^|\/)free(?:\/|$)/i.test(idLower) ||
+    /(?:^|\/)free[-_]/i.test(idLower) ||
+    /[-_]free(?:$|\/)/i.test(idLower) ||
+    /(?:\(|\[)\s*free\s*(?:\)|\])/i.test(idLower)
+  ) {
+    return true;
+  }
+
+  const tierLower = (meta.tier || '').trim().toLowerCase();
+  if (tierLower === 'free' || tierLower === 'free-tier' || tierLower === 'community-free') {
+    return true;
+  }
+
+  if (
+    Array.isArray(meta.tags) &&
+    meta.tags.some((t) => String(t).trim().toLowerCase() === 'free')
+  ) {
+    return true;
+  }
+
+  const labelHaystack = `${meta.displayName || ''} ${meta.description || ''}`;
+  if (
+    /(?:\(|\[)\s*free\s*(?:\)|\])|\bfree\s+(?:tier|model|pool|quota|daily)\b|\$0\s*(?:\/|per)\s*(?:1m|m|1k|token)/i.test(
+      labelHaystack
+    )
+  ) {
+    return true;
+  }
+
+  if (
+    isZeroPriceValue(meta.cost) ||
+    isZeroPriceValue(meta.price) ||
+    isZeroPriceValue(meta.credits)
+  ) {
+    return true;
+  }
+
+  if (meta.pricing && typeof meta.pricing === 'object') {
+    const p = meta.pricing;
+    const promptVal =
+      p.prompt ?? p.input ?? p.prompt_price ?? p.input_price ?? p.text_input;
+    const completionVal =
+      p.completion ?? p.output ?? p.completion_price ?? p.output_price ?? p.text_output;
+    const requestVal = p.request ?? p.per_request ?? p.credits ?? p.price;
+
+    if (
+      isPositivePriceValue(promptVal) ||
+      isPositivePriceValue(completionVal) ||
+      isPositivePriceValue(requestVal)
+    ) {
+      return false;
+    }
+
+    if (
+      (isZeroPriceValue(promptVal) &&
+        (completionVal === undefined || isZeroPriceValue(completionVal))) ||
+      isZeroPriceValue(requestVal)
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+export function isModelFree(model: Pick<ModelOption, 'id' | 'label' | 'description' | 'isFree'>): boolean {
+  if (model.isFree) return true;
+  return detectIsFreeModel({
+    id: model.id,
+    displayName: model.label !== model.id ? model.label : undefined,
+    description: model.description,
+  });
 }
 
 function formatContextLabel(tokens?: number): string {
@@ -996,12 +1114,14 @@ export function detectModelCapabilities(meta: RawModelMetadata): {
   supportsVision: boolean;
   supportsImageGen: boolean;
   isReasoning: boolean;
+  isFree: boolean;
   bestFor: string;
   contextLabel: string;
   capabilitySummary: string;
   descriptionLine: string;
 } {
   const id = meta.id.trim();
+  const isFree = detectIsFreeModel(meta);
   const haystack = `${id} ${meta.displayName || ''} ${meta.description || ''}`.toLowerCase();
   const idLower = id.toLowerCase();
 
@@ -1175,6 +1295,7 @@ export function detectModelCapabilities(meta: RawModelMetadata): {
     supportsVision,
     supportsImageGen,
     isReasoning,
+    isFree,
     bestFor,
     contextLabel,
     capabilitySummary,
@@ -1183,19 +1304,28 @@ export function detectModelCapabilities(meta: RawModelMetadata): {
 }
 
 export function normalizeModelOption(m: ModelOption): ModelOption {
-  if (m.capabilities && m.capabilities.length > 0 && m.bestFor && m.capabilitySummary) {
+  const computedIsFree = isModelFree(m);
+  if (
+    m.capabilities &&
+    m.capabilities.length > 0 &&
+    m.bestFor &&
+    m.capabilitySummary &&
+    m.isFree !== undefined
+  ) {
     return m;
   }
   const detected = detectModelCapabilities({
     id: m.id,
     displayName: m.label !== m.id ? m.label : undefined,
     description: m.description,
+    isFreeFlag: m.isFree,
   });
   return {
     ...m,
     isReasoning: m.isReasoning ?? detected.isReasoning,
     supportsVision: m.supportsVision ?? detected.supportsVision,
     supportsImageGen: m.supportsImageGen ?? detected.supportsImageGen,
+    isFree: m.isFree ?? (computedIsFree || detected.isFree),
     capabilities:
       m.capabilities && m.capabilities.length > 0 ? m.capabilities : detected.capabilities,
     bestFor: m.bestFor || detected.bestFor,
@@ -1330,6 +1460,7 @@ export async function scanAvailableModels(settings: AppSettings): Promise<ModelO
             isReasoning: detected.isReasoning,
             supportsVision: detected.supportsVision,
             supportsImageGen: detected.supportsImageGen,
+            isFree: detected.isFree,
             capabilities: detected.capabilities,
             bestFor: detected.bestFor,
             contextLabel: detected.contextLabel,
@@ -1339,7 +1470,10 @@ export async function scanAvailableModels(settings: AppSettings): Promise<ModelO
           };
         }
       );
-    return list.sort((a, b) => b.id.localeCompare(a.id));
+    return list.sort((a, b) => {
+      if (Boolean(a.isFree) !== Boolean(b.isFree)) return a.isFree ? -1 : 1;
+      return b.id.localeCompare(a.id);
+    });
   }
 
   const rawList = Array.isArray(data?.data)
@@ -1374,6 +1508,21 @@ export async function scanAvailableModels(settings: AppSettings): Promise<ModelO
         input_modalities?: string[];
         output_modalities?: string[];
         capabilities?: Record<string, unknown>;
+        pricing?: Record<string, unknown>;
+        is_free?: boolean;
+        free?: boolean;
+        tier?: string;
+        plan?: string;
+        access?: string;
+        quota_type?: string;
+        billing_tier?: string;
+        tags?: string[];
+        labels?: string[];
+        categories?: string[];
+        cost?: unknown;
+        price?: unknown;
+        credits?: unknown;
+        credits_required?: unknown;
         architecture?: {
           modality?: string;
           input_modalities?: string[];
@@ -1388,6 +1537,11 @@ export async function scanAvailableModels(settings: AppSettings): Promise<ModelO
         const outputModalities =
           item.architecture?.output_modalities || item.output_modalities;
         const modality = item.architecture?.modality || item.modality;
+        const rawTags = [
+          ...(Array.isArray(item.tags) ? item.tags : []),
+          ...(Array.isArray(item.labels) ? item.labels : []),
+          ...(Array.isArray(item.categories) ? item.categories : []),
+        ].map(String);
 
         const detected = detectModelCapabilities({
           id,
@@ -1400,6 +1554,13 @@ export async function scanAvailableModels(settings: AppSettings): Promise<ModelO
           modality,
           capabilitiesObj: item.capabilities,
           type: item.type,
+          pricing: item.pricing,
+          isFreeFlag: item.is_free === true || item.free === true,
+          tier: item.tier || item.plan || item.access || item.quota_type || item.billing_tier,
+          tags: rawTags,
+          cost: item.cost,
+          price: item.price,
+          credits: item.credits ?? item.credits_required,
         });
 
         return {
@@ -1409,6 +1570,7 @@ export async function scanAvailableModels(settings: AppSettings): Promise<ModelO
           isReasoning: detected.isReasoning,
           supportsVision: detected.supportsVision,
           supportsImageGen: detected.supportsImageGen,
+          isFree: detected.isFree,
           capabilities: detected.capabilities,
           bestFor: detected.bestFor,
           contextLabel: detected.contextLabel,
@@ -1418,7 +1580,10 @@ export async function scanAvailableModels(settings: AppSettings): Promise<ModelO
       }
     );
 
-  return parsed.sort((a, b) => a.id.localeCompare(b.id));
+  return parsed.sort((a, b) => {
+    if (Boolean(a.isFree) !== Boolean(b.isFree)) return a.isFree ? -1 : 1;
+    return a.id.localeCompare(b.id);
+  });
 }
 
 export function buildLocalMemoryFallback(conv: Conversation): string {

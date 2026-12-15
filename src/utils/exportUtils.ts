@@ -410,6 +410,21 @@ public class MainActivity extends BridgeActivity {
 `
   );
 
+  try {
+    const [iconRes, maskRes] = await Promise.all([
+      fetch('/pwa-512x512.png'),
+      fetch('/pwa-maskable-512x512.png'),
+    ]);
+    if (iconRes.ok) {
+      zip.file('public/pwa-512x512.png', await iconRes.blob());
+    }
+    if (maskRes.ok) {
+      zip.file('public/pwa-maskable-512x512.png', await maskRes.blob());
+    }
+  } catch {
+    // ignore icon fetch issues offline
+  }
+
   zip.file(
     '.github/workflows/build-apk.yml',
     `name: Build Android 15-16 APK
@@ -436,6 +451,24 @@ jobs:
           npx cap add android
           cp android-overrides/MainActivity.java android/app/src/main/java/com/arevirvan/aiapp/MainActivity.java
           npx cap sync android
+      - name: Apply VanArevir AI App Icon
+        run: |
+          if [ -f "public/pwa-512x512.png" ]; then
+            if ! command -v convert >/dev/null 2>&1; then
+              sudo apt-get update && sudo apt-get install -y imagemagick
+            fi
+            RES_DIR="android/app/src/main/res"
+            mkdir -p "$RES_DIR/values"
+            printf '<?xml version="1.0" encoding="utf-8"?>\\n<resources>\\n    <color name="ic_launcher_background">#0B0E11</color>\\n</resources>\\n' > "$RES_DIR/values/ic_launcher_background.xml"
+            declare -A LAUNCHER_SIZES=( [mdpi]=48 [hdpi]=72 [xhdpi]=96 [xxhdpi]=144 [xxxhdpi]=192 )
+            declare -A FG_SIZES=( [mdpi]=108 [hdpi]=162 [xhdpi]=216 [xxhdpi]=324 [xxxhdpi]=432 )
+            for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+              mkdir -p "$RES_DIR/mipmap-$density"
+              convert public/pwa-512x512.png -resize "\${LAUNCHER_SIZES[$density]}x\${LAUNCHER_SIZES[$density]}" "$RES_DIR/mipmap-$density/ic_launcher.png"
+              convert public/pwa-maskable-512x512.png -resize "\${LAUNCHER_SIZES[$density]}x\${LAUNCHER_SIZES[$density]}" "$RES_DIR/mipmap-$density/ic_launcher_round.png"
+              convert public/pwa-maskable-512x512.png -resize "\${FG_SIZES[$density]}x\${FG_SIZES[$density]}" "$RES_DIR/mipmap-$density/ic_launcher_foreground.png"
+            done
+          fi
       - name: Build Debug APK (Android 15-16)
         run: |
           cd android

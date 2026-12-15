@@ -63,6 +63,7 @@ import {
   saveJanitorDrafts,
 } from '../utils/storage';
 import { MarkdownRenderer } from './MarkdownRenderer';
+import { RunningCatBadge } from './RunningCatBadge';
 
 interface JanitorMakerTabProps {
   settings: AppSettings;
@@ -1116,19 +1117,22 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
   if (!activeDraft) return null;
 
   return (
-    <div className="flex flex-col h-full bg-[#0B0E11] text-slate-100">
+    <div className="flex flex-col h-full bg-[#F5F6F8] dark:bg-[#0B0E11] text-slate-900 dark:text-slate-100 transition-colors duration-200">
       {/* Top Bar */}
-      <header className="sticky top-0 z-20 px-3 sm:px-6 pt-safe bg-[#0B0E11]/95 backdrop-blur-md border-b border-white/[0.06] shrink-0">
+      <header className="sticky top-0 z-20 px-3 sm:px-6 pt-safe bg-white/88 dark:bg-[#0B0E11]/95 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/[0.06] shrink-0">
         <div className="min-h-[56px] py-2 flex items-center justify-between gap-2 max-w-5xl mx-auto">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[var(--accent-text)] flex items-center justify-center shrink-0">
               <Bot className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h1 className="font-display text-sm sm:text-base font-semibold text-white truncate">
-                Janitor Bot Maker
-              </h1>
-              <div className="text-[10px] font-mono text-slate-400 tabular-nums truncate">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-white truncate">
+                  Creator Studio
+                </h1>
+                <RunningCatBadge variant="compact" className="hidden sm:inline-flex" />
+              </div>
+              <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400 tabular-nums truncate">
                 <span>18+ Only</span>
                 <span aria-hidden="true"> · </span>
                 <span>Perm {tokenStats.permanent} tok</span>
@@ -1143,7 +1147,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
               type="button"
               onClick={onOpenModelSheet}
               title={settings.model}
-              className="min-h-[38px] px-2.5 rounded-xl bg-[#13181E] hover:bg-[#1A2129] border border-white/[0.08] text-[11px] font-mono text-slate-200 flex items-center gap-1 max-w-[115px] sm:max-w-[175px]"
+              className="min-h-[38px] px-2.5 rounded-xl bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-slate-200/90 dark:border-white/[0.08] text-[11px] font-mono text-slate-800 dark:text-slate-200 flex items-center gap-1 max-w-[115px] sm:max-w-[175px] apple-card"
             >
               <span className="truncate">{getShortModelName(settings.model)}</span>
               <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -1153,25 +1157,25 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
               type="button"
               onClick={handleSaveBot}
               title="Save this bot to Saved Bots library"
-              className={`min-h-[38px] px-2.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+              className={`min-h-[38px] px-2.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-colors apple-card ${
                 justSavedToast || activeDraft.isSaved
-                  ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
-                  : 'bg-[#13181E] hover:bg-[#1A2129] border-white/[0.08] text-slate-200'
+                  ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent-text)]'
+                  : 'bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border-slate-200/90 dark:border-white/[0.08] text-slate-800 dark:text-slate-200'
               }`}
             >
               {justSavedToast ? (
                 <>
-                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                  <Check className="w-3.5 h-3.5 text-[var(--accent-text)]" />
                   <span>Saved</span>
                 </>
               ) : activeDraft.isSaved ? (
                 <>
-                  <BookmarkCheck className="w-3.5 h-3.5 text-emerald-400" />
+                  <BookmarkCheck className="w-3.5 h-3.5 text-[var(--accent-text)]" />
                   <span className="hidden sm:inline">Saved</span>
                 </>
               ) : (
                 <>
-                  <Bookmark className="w-3.5 h-3.5 text-slate-300" />
+                  <Bookmark className="w-3.5 h-3.5 text-slate-500 dark:text-slate-300" />
                   <span className="hidden sm:inline">Save Bot</span>
                 </>
               )}
@@ -1181,23 +1185,23 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
               <button
                 type="button"
                 onClick={() => setDraftsMenuOpen((v) => !v)}
-                className="min-h-[38px] px-2.5 rounded-xl bg-[#13181E] hover:bg-[#1A2129] border border-white/[0.08] text-xs font-medium text-slate-200 flex items-center gap-1.5"
+                className="min-h-[38px] px-2.5 rounded-xl bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-slate-200/90 dark:border-white/[0.08] text-xs font-medium text-slate-800 dark:text-slate-200 flex items-center gap-1.5 apple-card"
               >
-                <FolderOpen className="w-3.5 h-3.5 text-slate-400" />
+                <FolderOpen className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
                 <span className="hidden md:inline">Drafts</span>
-                <span className="font-mono text-[11px] text-slate-400 tabular-nums">
+                <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
                   ({drafts.length})
                 </span>
               </button>
 
               {draftsMenuOpen && (
-                <div className="absolute right-0 mt-2 w-72 rounded-2xl bg-[#13181E] border border-white/[0.12] shadow-2xl p-2 z-30 space-y-1 max-h-80 overflow-y-auto">
+                <div className="absolute right-0 mt-2 w-72 rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200 dark:border-white/[0.12] shadow-2xl p-2 z-30 space-y-1 max-h-80 overflow-y-auto apple-card">
                   <div className="flex items-center justify-between px-2 py-1">
-                    <span className="text-[11px] font-medium text-slate-400">Working Drafts</span>
+                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Working Drafts</span>
                     <button
                       type="button"
                       onClick={handleNewBlank}
-                      className="text-xs text-emerald-400 hover:text-emerald-300 font-medium flex items-center gap-1"
+                      className="text-xs text-[var(--accent-text)] font-semibold flex items-center gap-1"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>New Blank</span>
@@ -1212,8 +1216,8 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                         key={d.id}
                         className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs transition-colors ${
                           isActive
-                            ? 'bg-emerald-500/15 text-emerald-200'
-                            : 'hover:bg-white/[0.05] text-slate-300'
+                            ? 'bg-[var(--accent-soft)] text-[var(--accent-text)] font-medium'
+                            : 'hover:bg-slate-100 dark:hover:bg-white/[0.05] text-slate-700 dark:text-slate-300'
                         }`}
                       >
                         <button
@@ -1225,7 +1229,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                           className="flex-1 text-left truncate min-h-[28px] flex items-center gap-1.5"
                         >
                           {d.isSaved && (
-                            <BookmarkCheck className="w-3 h-3 text-emerald-400 shrink-0" />
+                            <BookmarkCheck className="w-3 h-3 text-[var(--accent-text)] shrink-0" />
                           )}
                           <span className="truncate">{label}</span>
                         </button>
@@ -1233,7 +1237,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                           type="button"
                           onClick={() => handleDeleteDraft(d.id)}
                           aria-label="Delete draft"
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-white/[0.06]"
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-slate-200/60 dark:hover:bg-white/[0.06]"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1249,9 +1253,9 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
               onClick={handleNewBlank}
               disabled={isAnyBusy}
               title="Start a fresh blank bot"
-              className="min-h-[38px] px-2.5 rounded-xl bg-[#13181E] hover:bg-[#1A2129] border border-white/[0.08] text-xs font-medium text-slate-200 flex items-center gap-1 disabled:opacity-50"
+              className="min-h-[38px] px-2.5 rounded-xl bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-slate-200/90 dark:border-white/[0.08] text-xs font-medium text-slate-800 dark:text-slate-200 flex items-center gap-1 disabled:opacity-50 apple-card"
             >
-              <Plus className="w-3.5 h-3.5 text-emerald-400" />
+              <Plus className="w-3.5 h-3.5 text-[var(--accent-text)]" />
               <span className="hidden sm:inline">Blank</span>
             </button>
           </div>
@@ -1286,8 +1290,8 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                 onClick={() => setSubTab(tab.id)}
                 className={`min-h-[36px] px-3.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-colors ${
                   active
-                    ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35'
-                    : 'bg-[#13181E] text-slate-400 hover:text-slate-200 border border-white/[0.06]'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent-text)] border border-[var(--accent-border)]'
+                    : 'bg-white dark:bg-[#13181E] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 border border-slate-200/80 dark:border-white/[0.06] apple-card'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
@@ -1302,13 +1306,15 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
       {subTab === 'builder' && (
         <div className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 pb-24 lg:pb-8">
           <div className="max-w-5xl mx-auto space-y-5">
+            <RunningCatBadge variant="card" />
+
             {!hasApiConfig && (
-              <div className="rounded-2xl bg-amber-500/10 border border-amber-500/25 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-200">
+              <div className="rounded-2xl bg-amber-500/10 border border-amber-500/25 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-800 dark:text-amber-200">
                 <span>Add an API Profile or key in Settings so the generator can write bots for you.</span>
                 <button
                   type="button"
                   onClick={onOpenSettings}
-                  className="min-h-[34px] px-3 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 font-semibold text-amber-100"
+                  className="min-h-[34px] px-3 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 font-semibold text-amber-900 dark:text-amber-100"
                 >
                   Open Settings
                 </button>
@@ -1319,23 +1325,23 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
             <div
               className={`rounded-2xl border px-4 py-3 flex flex-wrap items-center justify-between gap-3 ${
                 !hasActiveSafeguardWarning
-                  ? 'bg-emerald-500/[0.07] border-emerald-500/25 text-emerald-100'
-                  : 'bg-rose-500/10 border-rose-500/35 text-rose-100'
+                  ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-slate-800 dark:text-slate-100'
+                  : 'bg-rose-500/10 border-rose-500/35 text-rose-900 dark:text-rose-100'
               }`}
             >
               <div className="flex items-start gap-2.5 min-w-0 flex-1">
                 {!hasActiveSafeguardWarning ? (
-                  <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                  <ShieldCheck className="w-4 h-4 text-[var(--accent-text)] shrink-0 mt-0.5" />
                 ) : (
-                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                  <AlertTriangle className="w-4 h-4 text-rose-500 dark:text-rose-400 shrink-0 mt-0.5" />
                 )}
                 <div className="text-xs space-y-0.5 min-w-0">
-                  <p className="font-semibold text-white">
+                  <p className="font-semibold text-slate-900 dark:text-white">
                     {!hasActiveSafeguardWarning
                       ? '18+ Only Safeguard Active — Zero Underage / No Child Characters'
                       : 'Possible Underage / Un-Aged School Wording Detected'}
                   </p>
-                  <p className="text-slate-300 leading-relaxed">
+                  <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
                     {!hasActiveSafeguardWarning
                       ? 'All generated bots enforce strict 18+ adult boundaries. Any canonically younger character and {{user}} are automatically aged up to 19+ adults (zero minors, zero children).'
                       : `${safeguardResult.warnings.join(' · ')}${
@@ -1357,7 +1363,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                         [activeDraft.id]: safeguardSignature,
                       }))
                     }
-                    className="min-h-[38px] px-3 rounded-xl bg-[#0B0E11] hover:bg-[#1A2129] border border-white/[0.12] text-xs font-medium text-slate-200"
+                    className="min-h-[38px] px-3 rounded-xl bg-white dark:bg-[#0B0E11] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-slate-200 dark:border-white/[0.12] text-xs font-medium text-slate-800 dark:text-slate-200"
                   >
                     Verified 19+ (Dismiss)
                   </button>
@@ -1379,24 +1385,24 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
             </div>
 
             {/* Top Idea & Concept Studio */}
-            <section className="rounded-2xl bg-[#13181E] border border-white/[0.08] p-4 space-y-4">
+            <section className="rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/85 dark:border-white/[0.08] p-4 space-y-4 apple-card">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-sm font-semibold text-white">
+                  <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
                     Idea Generator &amp; Concept Studio
                   </h2>
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
                     Click concept &amp; POV buttons, generate fresh 18+ bot ideas, or build straight into blank fields below.
                   </p>
                 </div>
-                <span className="text-[11px] text-slate-400">
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
                   {activeProfile ? activeProfile.name : 'Default API'}
                 </span>
               </div>
 
               {/* POV Selector */}
               <div className="space-y-1.5">
-                <span className="text-[11px] font-medium text-slate-400 block">
+                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
                   Perspective (POV)
                 </span>
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -1413,8 +1419,8 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                       onClick={() => patchActiveDraft({ pov: p.id })}
                       className={`min-h-[36px] px-3 rounded-xl border text-xs font-semibold transition-colors ${
                         activeDraft.pov === p.id
-                          ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-200'
-                          : 'bg-[#0B0E11] border-white/[0.08] text-slate-400 hover:text-slate-200'
+                          ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent-text)]'
+                          : 'bg-slate-50 dark:bg-[#0B0E11] border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                       }`}
                     >
                       {p.label}
@@ -1426,14 +1432,14 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
               {/* Multi-Select Concept / Theme Buttons */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-medium text-slate-400">
+                  <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                     Concepts &amp; Themes (click any combo — e.g. Horror + Male POV + NTR + Mystery)
                   </span>
                   {activeDraft.concepts.length > 0 && (
                     <button
                       type="button"
                       onClick={() => patchActiveDraft({ concepts: [] })}
-                      className="text-[11px] text-slate-400 hover:text-white flex items-center gap-1"
+                      className="text-[11px] text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white flex items-center gap-1"
                     >
                       <X className="w-3 h-3" />
                       <span>Clear ({activeDraft.concepts.length})</span>
@@ -1447,11 +1453,11 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                     const toneAccent =
                       tag.group === 'tone'
                         ? selected
-                          ? 'bg-rose-500/20 border-rose-500/45 text-rose-200'
-                          : 'bg-[#0B0E11] border-white/[0.08] text-slate-300 hover:border-rose-500/30'
+                          ? 'bg-rose-500/15 border-rose-500/45 text-rose-700 dark:text-rose-200'
+                          : 'bg-slate-50 dark:bg-[#0B0E11] border-slate-200 dark:border-white/[0.08] text-slate-700 dark:text-slate-300 hover:border-rose-500/35'
                         : selected
-                        ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-200'
-                        : 'bg-[#0B0E11] border-white/[0.08] text-slate-300 hover:border-emerald-500/30';
+                        ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent-text)]'
+                        : 'bg-slate-50 dark:bg-[#0B0E11] border-slate-200 dark:border-white/[0.08] text-slate-700 dark:text-slate-300 hover:border-[var(--accent-border)]';
 
                     return (
                       <button
@@ -1474,13 +1480,13 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                 onChange={(e) => patchActiveDraft({ idea: e.target.value })}
                 rows={3}
                 placeholder="Optional seed idea (or leave blank and just click concept tags + Generate Ideas)... e.g. Original dark-fantasy betrayal where {{user}} returns as a 23yo disgraced knight, or university anime AU (19+)..."
-                className="w-full rounded-xl bg-[#0B0E11] border border-white/[0.08] px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/50 resize-y"
+                className="w-full rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200 dark:border-white/[0.08] px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-[var(--accent-border)] resize-y"
               />
 
               {/* Mode / Depth / Lore / Action Buttons */}
               <div className="flex flex-wrap items-center justify-between gap-2.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex items-center gap-1 p-1 rounded-xl bg-[#0B0E11] border border-white/[0.06]">
+                  <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-[#0B0E11] border border-slate-200/80 dark:border-white/[0.06]">
                     {(
                       [
                         { id: 'multi-narrator', label: 'Multi-Char (Narrator)' },
@@ -1493,8 +1499,8 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                         onClick={() => patchActiveDraft({ mode: opt.id })}
                         className={`min-h-[34px] px-2.5 rounded-lg text-xs font-medium transition-colors ${
                           activeDraft.mode === opt.id
-                            ? 'bg-[#1F2731] text-white'
-                            : 'text-slate-400 hover:text-slate-200'
+                            ? 'bg-white dark:bg-[#1F2731] text-slate-900 dark:text-white shadow-sm'
+                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                         }`}
                       >
                         {opt.label}
@@ -1502,7 +1508,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                     ))}
                   </div>
 
-                  <div className="flex items-center gap-1 p-1 rounded-xl bg-[#0B0E11] border border-white/[0.06]">
+                  <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-[#0B0E11] border border-slate-200/80 dark:border-white/[0.06]">
                     {(
                       [
                         { id: 'rich', label: 'Rich & Detailed' },
@@ -1515,8 +1521,8 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                         onClick={() => patchActiveDraft({ depth: opt.id })}
                         className={`min-h-[34px] px-2.5 rounded-lg text-xs font-medium transition-colors ${
                           activeDraft.depth === opt.id
-                            ? 'bg-[#1F2731] text-white'
-                            : 'text-slate-400 hover:text-slate-200'
+                            ? 'bg-white dark:bg-[#1F2731] text-slate-900 dark:text-white shadow-sm'
+                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                         }`}
                       >
                         {opt.label}
@@ -1529,8 +1535,8 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                     onClick={() => setUseWebLore((v) => !v)}
                     className={`min-h-[38px] px-3 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition-colors ${
                       useWebLore
-                        ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
-                        : 'bg-[#0B0E11] border-white/[0.08] text-slate-400 hover:text-slate-200'
+                        ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent-text)]'
+                        : 'bg-slate-50 dark:bg-[#0B0E11] border-slate-200 dark:border-white/[0.08] text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                     }`}
                   >
                     <Globe className="w-3.5 h-3.5" />
@@ -1543,7 +1549,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                     <button
                       type="button"
                       onClick={handleUndo}
-                      className="min-h-[40px] px-3 rounded-xl bg-[#0B0E11] hover:bg-[#1A2129] border border-white/[0.08] text-xs font-medium text-slate-300 flex items-center gap-1.5"
+                      className="min-h-[40px] px-3 rounded-xl bg-slate-100 dark:bg-[#0B0E11] hover:bg-slate-200 dark:hover:bg-[#1A2129] border border-slate-200 dark:border-white/[0.08] text-xs font-medium text-slate-700 dark:text-slate-300 flex items-center gap-1.5"
                     >
                       <Undo2 className="w-3.5 h-3.5" />
                       <span>Undo AI Edit</span>
@@ -1564,7 +1570,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                       <button
                         type="button"
                         onClick={handleGenerateIdeas}
-                        className="min-h-[40px] px-3.5 rounded-xl bg-[#1A2129] hover:bg-[#232D38] border border-emerald-500/35 text-xs font-semibold text-emerald-300 flex items-center gap-1.5"
+                        className="min-h-[40px] px-3.5 rounded-xl bg-slate-100 dark:bg-[#1A2129] hover:bg-slate-200 dark:hover:bg-[#232D38] border border-[var(--accent-border)] text-xs font-semibold text-[var(--accent-text)] flex items-center gap-1.5"
                       >
                         <Sparkles className="w-3.5 h-3.5" />
                         <span>Generate Ideas</span>
@@ -1572,7 +1578,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                       <button
                         type="button"
                         onClick={() => void runGenerateFullBot()}
-                        className="min-h-[40px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white flex items-center gap-1.5"
+                        className="min-h-[40px] px-4 rounded-xl bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] text-xs font-semibold text-white flex items-center gap-1.5 shadow-sm"
                       >
                         <Bot className="w-4 h-4" />
                         <span>Generate Full Bot</span>
@@ -1583,23 +1589,23 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
               </div>
 
               {isGeneratingIdeas && (
-                <div className="rounded-xl bg-[#0B0E11] border border-white/[0.08] px-3.5 py-3 flex items-center gap-2 text-xs text-slate-300">
-                  <Loader2 className="w-4 h-4 animate-spin text-emerald-400" />
+                <div className="rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200 dark:border-white/[0.08] px-3.5 py-3 flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
+                  <Loader2 className="w-4 h-4 animate-spin text-[var(--accent-text)]" />
                   <span>Brainstorming 4 19+ adult bot concepts tailored to your selected tags...</span>
                 </div>
               )}
 
               {/* Clickable Generated Idea Cards */}
               {ideaCards.length > 0 && (
-                <div className="pt-2 border-t border-white/[0.06] space-y-2.5">
+                <div className="pt-2 border-t border-slate-200/80 dark:border-white/[0.06] space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-white">
+                    <span className="text-xs font-semibold text-slate-900 dark:text-white">
                       Generated Concepts — pick one to use or build immediately
                     </span>
                     <button
                       type="button"
                       onClick={() => setIdeaCards([])}
-                      className="text-xs text-slate-400 hover:text-white"
+                      className="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                     >
                       Dismiss
                     </button>
@@ -1609,20 +1615,20 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                     {ideaCards.map((card) => (
                       <div
                         key={card.id}
-                        className="rounded-xl bg-[#0B0E11] border border-white/[0.08] p-3.5 flex flex-col justify-between gap-3"
+                        className="rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200 dark:border-white/[0.08] p-3.5 flex flex-col justify-between gap-3"
                       >
                         <div className="space-y-1.5">
-                          <h3 className="text-sm font-semibold text-white leading-snug">
+                          <h3 className="text-sm font-semibold text-slate-900 dark:text-white leading-snug">
                             {card.title}
                           </h3>
                           {card.tagline && (
-                            <p className="text-xs text-emerald-300/90 leading-snug">
+                            <p className="text-xs text-[var(--accent-text)] leading-snug font-medium">
                               {card.tagline}
                             </p>
                           )}
-                          <p className="text-xs text-slate-300 leading-relaxed">{card.pitch}</p>
+                          <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">{card.pitch}</p>
                           {card.tags.length > 0 && (
-                            <p className="text-[11px] text-slate-400 pt-0.5">
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 pt-0.5">
                               {card.tags.join(' · ')}
                             </p>
                           )}
@@ -1638,7 +1644,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                                 title: activeDraft.title.trim() ? activeDraft.title : card.title,
                               });
                             }}
-                            className="min-h-[36px] px-3 rounded-lg bg-[#13181E] hover:bg-[#1A2129] border border-white/[0.1] text-xs font-medium text-slate-200 disabled:opacity-40"
+                            className="min-h-[36px] px-3 rounded-lg bg-white dark:bg-[#13181E] hover:bg-slate-100 dark:hover:bg-[#1A2129] border border-slate-200 dark:border-white/[0.1] text-xs font-medium text-slate-800 dark:text-slate-200 disabled:opacity-40"
                           >
                             Use Idea
                           </button>
@@ -1651,7 +1657,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                                 card.title
                               )
                             }
-                            className="min-h-[36px] px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white flex items-center gap-1 disabled:opacity-40"
+                            className="min-h-[36px] px-3 rounded-lg bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] text-xs font-semibold text-white flex items-center gap-1 disabled:opacity-40"
                           >
                             <Bot className="w-3.5 h-3.5" />
                             <span>Build This Bot</span>
@@ -1664,14 +1670,14 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
               )}
 
               {genError && (
-                <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-xs text-rose-200">
+                <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-xs text-rose-800 dark:text-rose-200">
                   {genError}
                 </div>
               )}
 
               {/* Live Revision / Tweak Input */}
               {hasAnyCardContent && (
-                <div className="pt-2 border-t border-white/[0.06] flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <div className="pt-2 border-t border-slate-200/80 dark:border-white/[0.06] flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                   <input
                     type="text"
                     value={tweakInput}
@@ -1683,13 +1689,13 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                       }
                     }}
                     placeholder="Ask AI to tweak this bot (e.g. add another 21+ character, darker betrayal twist, more lewd tension)..."
-                    className="flex-1 min-h-[40px] rounded-xl bg-[#0B0E11] border border-white/[0.08] px-3 text-xs sm:text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/50"
+                    className="flex-1 min-h-[40px] rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200 dark:border-white/[0.08] px-3 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-[var(--accent-border)]"
                   />
                   <button
                     type="button"
                     onClick={() => void applyRevisionInstruction(tweakInput, true)}
                     disabled={isAnyBusy || !tweakInput.trim()}
-                    className="min-h-[40px] px-3.5 rounded-xl bg-[#1A2129] hover:bg-[#232D38] border border-white/[0.1] text-xs font-semibold text-emerald-300 flex items-center justify-center gap-1.5 disabled:opacity-50 shrink-0"
+                    className="min-h-[40px] px-3.5 rounded-xl bg-slate-100 dark:bg-[#1A2129] hover:bg-slate-200 dark:hover:bg-[#232D38] border border-slate-200 dark:border-white/[0.1] text-xs font-semibold text-[var(--accent-text)] flex items-center justify-center gap-1.5 disabled:opacity-50 shrink-0"
                   >
                     {isRevising ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1704,7 +1710,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
 
             {/* Copy-All, Save, Test & Export Strip */}
             <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-              <span className="text-xs font-medium text-slate-400">
+              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
                 JanitorAI Card Fields (starts blank — copy each box straight to JanitorAI)
               </span>
               <div className="flex flex-wrap items-center gap-2">
@@ -1712,7 +1718,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                   type="button"
                   onClick={() => setSubTab('reviewer')}
                   disabled={!hasAnyCardContent}
-                  className="min-h-[36px] px-3 rounded-xl bg-[#13181E] hover:bg-[#1A2129] border border-amber-500/35 text-xs font-semibold text-amber-300 flex items-center gap-1.5 disabled:opacity-40"
+                  className="min-h-[36px] px-3 rounded-xl bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-amber-500/35 text-xs font-semibold text-amber-700 dark:text-amber-300 flex items-center gap-1.5 disabled:opacity-40 apple-card"
                 >
                   <ClipboardCheck className="w-3.5 h-3.5" />
                   <span>Manager Review</span>
@@ -1724,7 +1730,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                     setSubTab('tester');
                   }}
                   disabled={!hasAnyCardContent}
-                  className="min-h-[36px] px-3 rounded-xl bg-[#13181E] hover:bg-[#1A2129] border border-emerald-500/30 text-xs font-semibold text-emerald-300 flex items-center gap-1.5 disabled:opacity-40"
+                  className="min-h-[36px] px-3 rounded-xl bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-[var(--accent-border)] text-xs font-semibold text-[var(--accent-text)] flex items-center gap-1.5 disabled:opacity-40 apple-card"
                 >
                   <Play className="w-3.5 h-3.5" />
                   <span>Test Bot</span>
@@ -1733,12 +1739,12 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                   type="button"
                   onClick={() => handleCopy('ALL', formatFullBotForClipboard(activeDraft))}
                   disabled={!hasAnyCardContent}
-                  className="min-h-[36px] px-3 rounded-xl bg-[#13181E] hover:bg-[#1A2129] border border-white/[0.08] text-xs font-medium text-slate-200 flex items-center gap-1.5 disabled:opacity-40"
+                  className="min-h-[36px] px-3 rounded-xl bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-slate-200/90 dark:border-white/[0.08] text-xs font-medium text-slate-800 dark:text-slate-200 flex items-center gap-1.5 disabled:opacity-40 apple-card"
                 >
                   {copiedKey === 'ALL' ? (
                     <>
-                      <Check className="w-3.5 h-3.5 text-emerald-400" />
-                      <span className="text-emerald-400">Copied All</span>
+                      <Check className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+                      <span className="text-[var(--accent-text)]">Copied All</span>
                     </>
                   ) : (
                     <>
@@ -1751,7 +1757,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                   type="button"
                   onClick={handleExportTxt}
                   disabled={!hasAnyCardContent}
-                  className="min-h-[36px] px-3 rounded-xl bg-[#13181E] hover:bg-[#1A2129] border border-white/[0.08] text-xs font-medium text-slate-200 flex items-center gap-1.5 disabled:opacity-40"
+                  className="min-h-[36px] px-3 rounded-xl bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-slate-200/90 dark:border-white/[0.08] text-xs font-medium text-slate-800 dark:text-slate-200 flex items-center gap-1.5 disabled:opacity-40 apple-card"
                 >
                   <Download className="w-3.5 h-3.5 text-slate-400" />
                   <span>Export .TXT</span>
@@ -1762,14 +1768,14 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
             {/* 1. Title & 2. Chat Name */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div
-                className={`rounded-2xl bg-[#13181E] border p-3.5 space-y-2 transition-colors ${
+                className={`rounded-2xl bg-white dark:bg-[#13181E] border p-3.5 space-y-2 transition-colors apple-card ${
                   highlightedField === 'title'
                     ? 'border-amber-400 ring-1 ring-amber-400/40'
-                    : 'border-white/[0.08]'
+                    : 'border-slate-200/85 dark:border-white/[0.08]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <label htmlFor="jbot-title" className="text-xs font-semibold text-white">
+                  <label htmlFor="jbot-title" className="text-xs font-semibold text-slate-900 dark:text-white">
                     Title
                   </label>
                   <div className="flex items-center gap-1.5">
@@ -1777,12 +1783,12 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                       type="button"
                       onClick={() => handleFieldAiAction('title', 'generate')}
                       disabled={isAnyBusy}
-                      className="min-h-[30px] px-2 rounded-lg bg-[#0B0E11] hover:bg-[#1A2129] border border-white/[0.08] text-[11px] text-slate-300 flex items-center gap-1 disabled:opacity-40"
+                      className="min-h-[30px] px-2 rounded-lg bg-slate-100 dark:bg-[#0B0E11] hover:bg-slate-200 dark:hover:bg-[#1A2129] border border-slate-200 dark:border-white/[0.08] text-[11px] text-slate-700 dark:text-slate-300 flex items-center gap-1 disabled:opacity-40"
                     >
                       {busyField === 'title' ? (
-                        <Loader2 className="w-3 h-3 animate-spin text-emerald-400" />
+                        <Loader2 className="w-3 h-3 animate-spin text-[var(--accent-text)]" />
                       ) : (
-                        <RefreshCw className="w-3 h-3 text-emerald-400" />
+                        <RefreshCw className="w-3 h-3 text-[var(--accent-text)]" />
                       )}
                       <span>AI</span>
                     </button>
@@ -1790,12 +1796,12 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                       type="button"
                       onClick={() => handleCopy('title', activeDraft.title)}
                       disabled={!activeDraft.title}
-                      className="min-h-[30px] px-2.5 rounded-lg bg-[#0B0E11] hover:bg-[#1A2129] border border-white/[0.08] text-[11px] font-medium text-slate-200 flex items-center gap-1 disabled:opacity-40"
+                      className="min-h-[30px] px-2.5 rounded-lg bg-slate-100 dark:bg-[#0B0E11] hover:bg-slate-200 dark:hover:bg-[#1A2129] border border-slate-200 dark:border-white/[0.08] text-[11px] font-medium text-slate-800 dark:text-slate-200 flex items-center gap-1 disabled:opacity-40"
                     >
                       {copiedKey === 'title' ? (
                         <>
-                          <Check className="w-3 h-3 text-emerald-400" />
-                          <span className="text-emerald-400">Copied</span>
+                          <Check className="w-3 h-3 text-[var(--accent-text)]" />
+                          <span className="text-[var(--accent-text)]">Copied</span>
                         </>
                       ) : (
                         <>
@@ -1812,26 +1818,26 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                   value={activeDraft.title}
                   onChange={(e) => patchActiveDraft({ title: e.target.value })}
                   placeholder="Bot Title..."
-                  className="w-full min-h-[42px] rounded-xl bg-[#0B0E11] border border-white/[0.08] px-3 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-emerald-500/50"
+                  className="w-full min-h-[42px] rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200 dark:border-white/[0.08] px-3 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-600 focus:outline-none focus:border-[var(--accent-border)]"
                 />
               </div>
 
               <div
-                className={`rounded-2xl bg-[#13181E] border p-3.5 space-y-2 transition-colors ${
+                className={`rounded-2xl bg-white dark:bg-[#13181E] border p-3.5 space-y-2 transition-colors apple-card ${
                   highlightedField === 'chatName'
                     ? 'border-amber-400 ring-1 ring-amber-400/40'
-                    : 'border-white/[0.08]'
+                    : 'border-slate-200/85 dark:border-white/[0.08]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <label htmlFor="jbot-chatname" className="text-xs font-semibold text-white">
+                  <label htmlFor="jbot-chatname" className="text-xs font-semibold text-slate-900 dark:text-white">
                     Chat Name
                   </label>
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => patchActiveDraft({ chatName: 'Narrator' })}
-                      className="min-h-[30px] px-2 rounded-lg bg-[#0B0E11] hover:bg-[#1A2129] border border-white/[0.08] text-[11px] text-emerald-300"
+                      className="min-h-[30px] px-2 rounded-lg bg-slate-100 dark:bg-[#0B0E11] hover:bg-slate-200 dark:hover:bg-[#1A2129] border border-slate-200 dark:border-white/[0.08] text-[11px] font-medium text-[var(--accent-text)]"
                     >
                       Set Narrator
                     </button>
@@ -1839,12 +1845,12 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                       type="button"
                       onClick={() => handleCopy('chatName', activeDraft.chatName)}
                       disabled={!activeDraft.chatName}
-                      className="min-h-[30px] px-2.5 rounded-lg bg-[#0B0E11] hover:bg-[#1A2129] border border-white/[0.08] text-[11px] font-medium text-slate-200 flex items-center gap-1 disabled:opacity-40"
+                      className="min-h-[30px] px-2.5 rounded-lg bg-slate-100 dark:bg-[#0B0E11] hover:bg-slate-200 dark:hover:bg-[#1A2129] border border-slate-200 dark:border-white/[0.08] text-[11px] font-medium text-slate-800 dark:text-slate-200 flex items-center gap-1 disabled:opacity-40"
                     >
                       {copiedKey === 'chatName' ? (
                         <>
-                          <Check className="w-3 h-3 text-emerald-400" />
-                          <span className="text-emerald-400">Copied</span>
+                          <Check className="w-3 h-3 text-[var(--accent-text)]" />
+                          <span className="text-[var(--accent-text)]">Copied</span>
                         </>
                       ) : (
                         <>
@@ -1861,7 +1867,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                   value={activeDraft.chatName}
                   onChange={(e) => patchActiveDraft({ chatName: e.target.value })}
                   placeholder="e.g. Narrator or Character Name..."
-                  className="w-full min-h-[42px] rounded-xl bg-[#0B0E11] border border-white/[0.08] px-3 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-emerald-500/50"
+                  className="w-full min-h-[42px] rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200 dark:border-white/[0.08] px-3 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-600 focus:outline-none focus:border-[var(--accent-border)]"
                 />
               </div>
             </div>
@@ -1929,7 +1935,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                         : RP_SCENARIO_FORMAT_TEMPLATE,
                     })
                   }
-                  className="min-h-[32px] px-2.5 rounded-lg bg-[#0B0E11] hover:bg-[#1A2129] border border-white/[0.08] text-[11px] font-medium text-emerald-300"
+                  className="min-h-[32px] px-2.5 rounded-lg bg-slate-100 dark:bg-[#0B0E11] hover:bg-slate-200 dark:hover:bg-[#1A2129] border border-slate-200 dark:border-white/[0.08] text-[11px] font-medium text-[var(--accent-text)]"
                 >
                   Insert RP Format
                 </button>
@@ -1964,8 +1970,8 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                           key={g.id}
                           className={`inline-flex items-center rounded-lg border text-xs font-medium overflow-hidden ${
                             isTabActive
-                              ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-200'
-                              : 'bg-[#0B0E11] border-white/[0.08] text-slate-400 hover:text-slate-200'
+                              ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent-text)]'
+                              : 'bg-slate-50 dark:bg-[#0B0E11] border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                           }`}
                         >
                           <button
@@ -1983,7 +1989,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                               disabled={isAnyBusy}
                               onClick={() => handleDeleteGreetingTab(g.id)}
                               aria-label={`Remove ${g.label}`}
-                              className="min-h-[32px] px-1.5 text-slate-400 hover:text-rose-400 border-l border-white/[0.06]"
+                              className="min-h-[32px] px-1.5 text-slate-400 hover:text-rose-500 border-l border-slate-200 dark:border-white/[0.06]"
                             >
                               <X className="w-3 h-3" />
                             </button>
@@ -1996,9 +2002,9 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                       type="button"
                       disabled={isAnyBusy}
                       onClick={handleAddBlankGreetingTab}
-                      className="min-h-[32px] px-2.5 rounded-lg bg-[#0B0E11] hover:bg-[#1A2129] border border-dashed border-white/[0.15] text-xs font-medium text-slate-300 flex items-center gap-1 disabled:opacity-40"
+                      className="min-h-[32px] px-2.5 rounded-lg bg-slate-50 dark:bg-[#0B0E11] hover:bg-slate-100 dark:hover:bg-[#1A2129] border border-dashed border-slate-300 dark:border-white/[0.15] text-xs font-medium text-slate-700 dark:text-slate-300 flex items-center gap-1 disabled:opacity-40"
                     >
-                      <Plus className="w-3.5 h-3.5 text-emerald-400" />
+                      <Plus className="w-3.5 h-3.5 text-[var(--accent-text)]" />
                       <span>Blank Tab</span>
                     </button>
                   </div>
@@ -2016,13 +2022,13 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                         }
                       }}
                       placeholder="Optional angle for new scenario (e.g. Late night betrayal reveal, cozy rain-in, or tense ambush)..."
-                      className="flex-1 min-h-[36px] rounded-xl bg-[#0B0E11] border border-white/[0.08] px-3 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/50"
+                      className="flex-1 min-h-[36px] rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200 dark:border-white/[0.08] px-3 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-[var(--accent-border)]"
                     />
                     <button
                       type="button"
                       disabled={isAnyBusy}
                       onClick={handleGenerateNewScenarioTab}
-                      className="min-h-[36px] px-3 rounded-xl bg-[#1A2129] hover:bg-[#232D38] border border-emerald-500/35 text-xs font-semibold text-emerald-300 flex items-center justify-center gap-1.5 shrink-0 disabled:opacity-40"
+                      className="min-h-[36px] px-3 rounded-xl bg-slate-100 dark:bg-[#1A2129] hover:bg-slate-200 dark:hover:bg-[#232D38] border border-[var(--accent-border)] text-xs font-semibold text-[var(--accent-text)] flex items-center justify-center gap-1.5 shrink-0 disabled:opacity-40"
                     >
                       {isGeneratingAltScenario ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -2049,13 +2055,13 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
         <div className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 pb-24 lg:pb-8">
           <div className="max-w-5xl mx-auto space-y-5">
             {/* Reviewer Control Console */}
-            <section className="rounded-2xl bg-[#13181E] border border-white/[0.08] p-4 space-y-4">
+            <section className="rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/85 dark:border-white/[0.08] p-4 space-y-4 apple-card">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="space-y-1">
-                  <h2 className="text-sm sm:text-base font-semibold text-white">
+                  <h2 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
                     Bot Reviewer &amp; Quality Manager
                   </h2>
-                  <p className="text-xs text-slate-400 leading-relaxed max-w-2xl">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed max-w-2xl">
                     An independent reviewing entity audits your bot card and test-chat turns for lapses, pacing gaps, 18+/19+ compliance, and formatting bugs. Nothing changes unless you authorize it—jump directly to any field or approve specific fixes only.
                   </p>
                 </div>
@@ -2064,9 +2070,9 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                   <button
                     type="button"
                     onClick={handleUndo}
-                    className="min-h-[38px] px-3 rounded-xl bg-[#0B0E11] hover:bg-[#1A2129] border border-white/[0.08] text-xs font-medium text-slate-200 flex items-center gap-1.5"
+                    className="min-h-[38px] px-3 rounded-xl bg-slate-100 dark:bg-[#0B0E11] hover:bg-slate-200 dark:hover:bg-[#1A2129] border border-slate-200 dark:border-white/[0.08] text-xs font-medium text-slate-800 dark:text-slate-200 flex items-center gap-1.5"
                   >
-                    <Undo2 className="w-3.5 h-3.5 text-amber-300" />
+                    <Undo2 className="w-3.5 h-3.5 text-amber-500 dark:text-amber-300" />
                     <span>Undo Last Authorized Fix</span>
                   </button>
                 )}
@@ -2074,14 +2080,14 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <label className="space-y-1.5 block">
-                  <span className="text-[11px] font-medium text-slate-400 block">
+                  <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
                     Reviewer Entity Model / API Profile
                   </span>
                   <select
                     value={reviewerProfileId}
                     onChange={(e) => setReviewerProfileId(e.target.value)}
                     disabled={isReviewing || isBatchApplying}
-                    className="w-full min-h-[40px] px-3 rounded-xl bg-[#0B0E11] border border-white/[0.08] text-xs text-slate-100 focus:outline-none focus:border-emerald-500/50"
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200 dark:border-white/[0.08] text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[var(--accent-border)]"
                   >
                     <option value="active">
                       Use Current Model ({getShortModelName(settings.model)})
@@ -2095,7 +2101,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                 </label>
 
                 <label className="space-y-1.5 block">
-                  <span className="text-[11px] font-medium text-slate-400 block">
+                  <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
                     What should the Manager check closely? (Optional)
                   </span>
                   <input
@@ -2103,18 +2109,18 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                     value={reviewFocusNote}
                     onChange={(e) => setReviewFocusNote(e.target.value)}
                     placeholder="e.g. Check if betrayal feels harsh enough, verify 19+ ages, check test chat voice..."
-                    className="w-full min-h-[40px] px-3 rounded-xl bg-[#0B0E11] border border-white/[0.08] text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/50"
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200 dark:border-white/[0.08] text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-[var(--accent-border)]"
                   />
                 </label>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+                <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={includeTesterInReview}
                     onChange={(e) => setIncludeTesterInReview(e.target.checked)}
-                    className="w-4 h-4 rounded accent-emerald-500"
+                    className="w-4 h-4 rounded accent-[var(--accent-solid)]"
                   />
                   <span>
                     Include Bot Tester conversation ({testerMessages.length} message
@@ -2137,7 +2143,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                       type="button"
                       onClick={handleRunManagerReview}
                       disabled={isAnyBusy}
-                      className="min-h-[40px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white flex items-center gap-1.5 disabled:opacity-40"
+                      className="min-h-[40px] px-4 rounded-xl bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] text-xs font-semibold text-white flex items-center gap-1.5 disabled:opacity-40 shadow-sm"
                     >
                       <ClipboardCheck className="w-4 h-4" />
                       <span>
@@ -2149,21 +2155,21 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
               </div>
 
               {reviewError && (
-                <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-xs text-rose-200">
+                <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-xs text-rose-800 dark:text-rose-200">
                   {reviewError}
                 </div>
               )}
 
               {isReviewing && (
-                <div className="rounded-xl bg-[#0B0E11] border border-white/[0.08] p-3 space-y-2">
-                  <div className="flex items-center gap-2 text-xs text-emerald-300 font-medium">
+                <div className="rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200 dark:border-white/[0.08] p-3 space-y-2">
+                  <div className="flex items-center gap-2 text-xs text-[var(--accent-text)] font-medium">
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     <span>
                       Manager entity ({getShortModelName(reviewerSettings.model)}) is inspecting every section and test turn...
                     </span>
                   </div>
                   {reviewRawPreview && (
-                    <pre className="text-[11px] font-mono text-slate-400 whitespace-pre-wrap max-h-36 overflow-y-auto">
+                    <pre className="text-[11px] font-mono text-slate-500 dark:text-slate-400 whitespace-pre-wrap max-h-36 overflow-y-auto">
                       {reviewRawPreview.slice(-900)}
                     </pre>
                   )}
@@ -2173,11 +2179,11 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
 
             {/* Audit Results */}
             {!activeReviewReport && !isReviewing ? (
-              <div className="rounded-2xl bg-[#13181E] border border-white/[0.08] p-8 text-center space-y-3">
-                <ClipboardCheck className="w-8 h-8 text-slate-500 mx-auto" />
+              <div className="rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/85 dark:border-white/[0.08] p-8 text-center space-y-3 apple-card">
+                <ClipboardCheck className="w-8 h-8 text-slate-400 dark:text-slate-500 mx-auto" />
                 <div className="space-y-1">
-                  <p className="text-sm font-semibold text-white">No audit report yet</p>
-                  <p className="text-xs text-slate-400 max-w-md mx-auto">
+                  <p className="text-sm font-semibold text-slate-900 dark:text-white">No audit report yet</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
                     Click &ldquo;Run Manager Audit&rdquo; above to get a second-opinion review of lapses, overall cohesion, and targeted single-field fixes you can authorize one by one.
                   </p>
                 </div>
@@ -2186,10 +2192,10 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
               activeReviewReport && (
                 <div className="space-y-4">
                   {/* Overall Observation & Strengths */}
-                  <section className="rounded-2xl bg-[#13181E] border border-white/[0.08] p-4 space-y-3">
+                  <section className="rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/85 dark:border-white/[0.08] p-4 space-y-3 apple-card">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="text-sm font-semibold text-white">Overall Observation</h3>
-                      <span className="text-[11px] font-mono text-slate-400 tabular-nums">
+                      <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Overall Observation</h3>
+                      <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
                         Audited by {getShortModelName(activeReviewReport.reviewerModel)} ·{' '}
                         {new Date(activeReviewReport.createdAt).toLocaleTimeString([], {
                           hour: '2-digit',
@@ -2197,15 +2203,15 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                         })}
                       </span>
                     </div>
-                    <p className="text-xs sm:text-sm text-slate-200 leading-relaxed whitespace-pre-wrap">
+                    <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-wrap">
                       {activeReviewReport.overallObservation}
                     </p>
                     {activeReviewReport.strengths.length > 0 && (
-                      <div className="pt-2 border-t border-white/[0.06] space-y-1.5">
-                        <span className="text-xs font-semibold text-emerald-300 block">
+                      <div className="pt-2 border-t border-slate-200/80 dark:border-white/[0.06] space-y-1.5">
+                        <span className="text-xs font-semibold text-[var(--accent-text)] block">
                           What Works Well
                         </span>
-                        <ul className="space-y-1 text-xs text-slate-300 list-disc pl-5">
+                        <ul className="space-y-1 text-xs text-slate-700 dark:text-slate-300 list-disc pl-5">
                           {activeReviewReport.strengths.map((s, idx) => (
                             <li key={idx}>{s}</li>
                           ))}
@@ -2216,11 +2222,11 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
 
                   {/* Batch Authorization Bar */}
                   <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                    <div className="text-xs text-slate-300">
-                      <span className="font-semibold text-white">
+                    <div className="text-xs text-slate-600 dark:text-slate-300">
+                      <span className="font-semibold text-slate-900 dark:text-white">
                         Observed Lapses &amp; Suggested Edits ({activeReviewReport.findings.length})
                       </span>
-                      <span className="text-slate-400">
+                      <span className="text-slate-500 dark:text-slate-400">
                         {' '}
                         — review each item, jump directly to edit, or authorize only what you approve
                       </span>
@@ -2231,7 +2237,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                         type="button"
                         disabled={isAnyBusy}
                         onClick={handleAuthorizeSelectedFixes}
-                        className="min-h-[38px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white flex items-center gap-1.5 disabled:opacity-40"
+                        className="min-h-[38px] px-4 rounded-xl bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] text-xs font-semibold text-white flex items-center gap-1.5 disabled:opacity-40"
                       >
                         {isBatchApplying ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -2262,20 +2268,20 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
 
                       const severityColor =
                         finding.severity === 'high'
-                          ? 'text-rose-300'
+                          ? 'text-rose-600 dark:text-rose-300'
                           : finding.severity === 'medium'
-                          ? 'text-amber-300'
-                          : 'text-slate-400';
+                          ? 'text-amber-600 dark:text-amber-300'
+                          : 'text-slate-500 dark:text-slate-400';
 
                       return (
                         <article
                           key={finding.id}
-                          className={`rounded-2xl bg-[#13181E] border p-4 space-y-3 transition-opacity ${
+                          className={`rounded-2xl bg-white dark:bg-[#13181E] border p-4 space-y-3 transition-opacity apple-card ${
                             isDismissed
-                              ? 'border-white/[0.04] opacity-50'
+                              ? 'border-slate-200/50 dark:border-white/[0.04] opacity-50'
                               : isApplied
-                              ? 'border-emerald-500/35'
-                              : 'border-white/[0.08]'
+                              ? 'border-[var(--accent-border)]'
+                              : 'border-slate-200/85 dark:border-white/[0.08]'
                           }`}
                         >
                           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -2291,11 +2297,11 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                                     [finding.id]: e.target.checked,
                                   }))
                                 }
-                                className="mt-1 w-4 h-4 rounded accent-emerald-500 shrink-0 cursor-pointer"
+                                className="mt-1 w-4 h-4 rounded accent-[var(--accent-solid)] shrink-0 cursor-pointer"
                               />
                               <div className="space-y-0.5 min-w-0">
-                                <div className="text-[11px] font-mono text-slate-400 flex flex-wrap items-center gap-1.5">
-                                  <span className="text-emerald-300 font-semibold">
+                                <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-1.5">
+                                  <span className="text-[var(--accent-text)] font-semibold">
                                     {fieldLabel}
                                   </span>
                                   <span aria-hidden="true">·</span>
@@ -2307,7 +2313,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                                   {isApplied && (
                                     <>
                                       <span aria-hidden="true">·</span>
-                                      <span className="text-emerald-400 font-semibold">
+                                      <span className="text-[var(--accent-text)] font-semibold">
                                         Applied
                                       </span>
                                     </>
@@ -2319,7 +2325,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                                     </>
                                   )}
                                 </div>
-                                <h4 className="text-sm font-semibold text-white">
+                                <h4 className="text-sm font-semibold text-slate-900 dark:text-white">
                                   {finding.title}
                                 </h4>
                               </div>
@@ -2328,30 +2334,30 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                             <button
                               type="button"
                               onClick={() => jumpToField(finding.targetField)}
-                              className="min-h-[34px] px-3 rounded-lg bg-[#0B0E11] hover:bg-[#1A2129] border border-white/[0.1] text-xs font-medium text-slate-200 flex items-center gap-1 shrink-0"
+                              className="min-h-[34px] px-3 rounded-lg bg-slate-100 dark:bg-[#0B0E11] hover:bg-slate-200 dark:hover:bg-[#1A2129] border border-slate-200 dark:border-white/[0.1] text-xs font-medium text-slate-800 dark:text-slate-200 flex items-center gap-1 shrink-0"
                             >
                               <span>Jump to {fieldLabel}</span>
-                              <ArrowUpRight className="w-3.5 h-3.5 text-emerald-400" />
+                              <ArrowUpRight className="w-3.5 h-3.5 text-[var(--accent-text)]" />
                             </button>
                           </div>
 
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs leading-relaxed">
                             <div className="space-y-1">
-                              <span className="font-semibold text-slate-300 block">
+                              <span className="font-semibold text-slate-800 dark:text-slate-300 block">
                                 Observation / Lapse
                               </span>
-                              <p className="text-slate-300">{finding.observation}</p>
+                              <p className="text-slate-600 dark:text-slate-300">{finding.observation}</p>
                             </div>
                             <div className="space-y-1">
-                              <span className="font-semibold text-emerald-300 block">
+                              <span className="font-semibold text-[var(--accent-text)] block">
                                 Manager Suggestion
                               </span>
-                              <p className="text-slate-300">{finding.suggestion}</p>
+                              <p className="text-slate-600 dark:text-slate-300">{finding.suggestion}</p>
                             </div>
                           </div>
 
                           <div className="space-y-1.5 pt-1">
-                            <label className="text-[11px] font-medium text-slate-400 block">
+                            <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
                               Authorized Edit Instruction (runs ONLY on {fieldLabel} — editable before you approve)
                             </label>
                             <textarea
@@ -2363,7 +2369,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                               }
                               rows={2}
                               disabled={isAnyBusy || isDismissed}
-                              className="w-full rounded-xl bg-[#0B0E11] border border-white/[0.08] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/50 resize-y"
+                              className="w-full rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200 dark:border-white/[0.08] px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-[var(--accent-border)] resize-y"
                             />
                           </div>
 
@@ -2373,7 +2379,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                                 type="button"
                                 disabled={isAnyBusy || !finding.editInstruction.trim() || isDismissed}
                                 onClick={() => void applySingleFindingFix(finding.id)}
-                                className="min-h-[36px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white flex items-center gap-1.5 disabled:opacity-40"
+                                className="min-h-[36px] px-3.5 rounded-xl bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] text-xs font-semibold text-white flex items-center gap-1.5 disabled:opacity-40"
                               >
                                 {isApplyingThis ? (
                                   <>
@@ -2397,7 +2403,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => jumpToField(finding.targetField)}
-                                  className="min-h-[36px] px-3 rounded-xl bg-[#0B0E11] hover:bg-[#1A2129] border border-emerald-500/30 text-xs font-medium text-emerald-300"
+                                  className="min-h-[36px] px-3 rounded-xl bg-slate-100 dark:bg-[#0B0E11] hover:bg-slate-200 dark:hover:bg-[#1A2129] border border-[var(--accent-border)] text-xs font-medium text-[var(--accent-text)]"
                                 >
                                   Inspect Updated Field
                                 </button>
@@ -2413,7 +2419,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                                     status: isDismissed ? 'pending' : 'dismissed',
                                   })
                                 }
-                                className="min-h-[34px] px-2.5 rounded-lg text-xs text-slate-400 hover:text-white"
+                                className="min-h-[34px] px-2.5 rounded-lg text-xs text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                               >
                                 {isDismissed ? 'Restore' : 'Dismiss'}
                               </button>
@@ -2434,35 +2440,37 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
       {subTab === 'saved' && (
         <div className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 pb-24 lg:pb-8">
           <div className="max-w-5xl mx-auto space-y-4">
+            <RunningCatBadge variant="card" />
+
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-sm sm:text-base font-semibold text-white">
+                <h2 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
                   Saved Bots Library
                 </h2>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   Your saved JanitorAI bots stay ready here to inspect, copy, revise, or test anytime.
                 </p>
               </div>
               <div className="relative w-full sm:w-72">
-                <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={savedSearch}
                   onChange={(e) => setSavedSearch(e.target.value)}
                   placeholder="Search saved bots or concepts..."
-                  className="w-full min-h-[40px] pl-9 pr-3 rounded-xl bg-[#13181E] border border-white/[0.08] text-xs sm:text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/50"
+                  className="w-full min-h-[40px] pl-9 pr-3 rounded-xl bg-white dark:bg-[#13181E] border border-slate-200 dark:border-white/[0.08] text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-[var(--accent-border)] apple-card"
                 />
               </div>
             </div>
 
             {filteredSavedBots.length === 0 ? (
-              <div className="rounded-2xl bg-[#13181E] border border-white/[0.08] p-8 text-center space-y-3">
-                <Bookmark className="w-8 h-8 text-slate-500 mx-auto" />
+              <div className="rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/85 dark:border-white/[0.08] p-8 text-center space-y-3 apple-card">
+                <Bookmark className="w-8 h-8 text-slate-400 dark:text-slate-500 mx-auto" />
                 <div className="space-y-1">
-                  <p className="text-sm font-semibold text-white">
+                  <p className="text-sm font-semibold text-slate-900 dark:text-white">
                     {savedBots.length === 0 ? 'No saved bots yet' : 'No matching saved bots'}
                   </p>
-                  <p className="text-xs text-slate-400 max-w-md mx-auto">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
                     {savedBots.length === 0
                       ? 'Build or paste a bot in Bot Builder, then click "Save Bot" in the top bar so you can always come back to it.'
                       : 'Try a different search keyword or clear your search filter.'}
@@ -2471,7 +2479,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                 <button
                   type="button"
                   onClick={() => setSubTab('builder')}
-                  className="min-h-[38px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white"
+                  className="min-h-[38px] px-4 rounded-xl bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] text-xs font-semibold text-white"
                 >
                   Back to Bot Builder
                 </button>
@@ -2492,17 +2500,17 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                   return (
                     <article
                       key={bot.id}
-                      className={`rounded-2xl bg-[#13181E] border p-4 flex flex-col justify-between gap-3 ${
-                        isCurrent ? 'border-emerald-500/45' : 'border-white/[0.08]'
+                      className={`rounded-2xl bg-white dark:bg-[#13181E] border p-4 flex flex-col justify-between gap-3 apple-card ${
+                        isCurrent ? 'border-[var(--accent-border)]' : 'border-slate-200/85 dark:border-white/[0.08]'
                       }`}
                     >
                       <div className="space-y-2">
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <h3 className="text-sm font-semibold text-white truncate">
+                            <h3 className="text-sm font-semibold text-slate-900 dark:text-white truncate">
                               {bot.title.trim() || 'Untitled Bot'}
                             </h3>
-                            <p className="text-[11px] font-mono text-slate-400 tabular-nums">
+                            <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
                               <span>{bot.chatName.trim() || 'Narrator'}</span>
                               <span aria-hidden="true"> · </span>
                               <span>{bot.pov.toUpperCase()} POV</span>
@@ -2512,28 +2520,28 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                               <span>~{totalTok} tok</span>
                             </p>
                           </div>
-                          <span className="text-[11px] text-slate-500 shrink-0">{savedDate}</span>
+                          <span className="text-[11px] text-slate-400 dark:text-slate-500 shrink-0">{savedDate}</span>
                         </div>
 
                         {bot.concepts.length > 0 && (
-                          <p className="text-[11px] text-emerald-300/90">
+                          <p className="text-[11px] font-medium text-[var(--accent-text)]">
                             {bot.concepts.join(' · ')}
                           </p>
                         )}
 
-                        <p className="text-xs text-slate-300 line-clamp-3 leading-relaxed">
+                        <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-3 leading-relaxed">
                           {bot.bio.trim() || bot.idea.trim() || 'No bio preview yet.'}
                         </p>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-white/[0.06]">
+                      <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-white/[0.06]">
                         <button
                           type="button"
                           onClick={() => {
                             setActiveDraftId(bot.id);
                             setSubTab('builder');
                           }}
-                          className="min-h-[34px] px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white"
+                          className="min-h-[34px] px-3 rounded-lg bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] text-xs font-semibold text-white"
                         >
                           Open in Builder
                         </button>
@@ -2543,7 +2551,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                             setActiveDraftId(bot.id);
                             setSubTab('tester');
                           }}
-                          className="min-h-[34px] px-2.5 rounded-lg bg-[#0B0E11] hover:bg-[#1A2129] border border-emerald-500/30 text-xs font-medium text-emerald-300 flex items-center gap-1"
+                          className="min-h-[34px] px-2.5 rounded-lg bg-slate-100 dark:bg-[#0B0E11] hover:bg-slate-200 dark:hover:bg-[#1A2129] border border-[var(--accent-border)] text-xs font-medium text-[var(--accent-text)] flex items-center gap-1"
                         >
                           <Play className="w-3 h-3" />
                           <span>Test</span>
@@ -2551,12 +2559,12 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                         <button
                           type="button"
                           onClick={() => handleCopy(`saved-${bot.id}`, formatFullBotForClipboard(bot))}
-                          className="min-h-[34px] px-2.5 rounded-lg bg-[#0B0E11] hover:bg-[#1A2129] border border-white/[0.08] text-xs text-slate-200 flex items-center gap-1"
+                          className="min-h-[34px] px-2.5 rounded-lg bg-slate-100 dark:bg-[#0B0E11] hover:bg-slate-200 dark:hover:bg-[#1A2129] border border-slate-200 dark:border-white/[0.08] text-xs text-slate-800 dark:text-slate-200 flex items-center gap-1"
                         >
                           {copiedKey === `saved-${bot.id}` ? (
                             <>
-                              <Check className="w-3 h-3 text-emerald-400" />
-                              <span className="text-emerald-400">Copied</span>
+                              <Check className="w-3 h-3 text-[var(--accent-text)]" />
+                              <span className="text-[var(--accent-text)]">Copied</span>
                             </>
                           ) : (
                             <>
@@ -2569,7 +2577,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                           type="button"
                           onClick={() => handleDuplicateDraft(bot)}
                           title="Duplicate bot"
-                          className="min-h-[34px] px-2 rounded-lg bg-[#0B0E11] hover:bg-[#1A2129] border border-white/[0.08] text-xs text-slate-300"
+                          className="min-h-[34px] px-2 rounded-lg bg-slate-100 dark:bg-[#0B0E11] hover:bg-slate-200 dark:hover:bg-[#1A2129] border border-slate-200 dark:border-white/[0.08] text-xs text-slate-700 dark:text-slate-300"
                         >
                           <CopyPlus className="w-3.5 h-3.5" />
                         </button>
@@ -2577,7 +2585,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                           type="button"
                           onClick={() => handleDeleteDraft(bot.id)}
                           title="Delete saved bot"
-                          className="min-h-[34px] px-2 rounded-lg bg-[#0B0E11] hover:bg-[#1A2129] border border-white/[0.08] text-xs text-slate-400 hover:text-rose-400 ml-auto"
+                          className="min-h-[34px] px-2 rounded-lg bg-slate-100 dark:bg-[#0B0E11] hover:bg-slate-200 dark:hover:bg-[#1A2129] border border-slate-200 dark:border-white/[0.08] text-xs text-slate-400 hover:text-rose-500 ml-auto"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -2591,18 +2599,18 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
         </div>
       )}
 
-      {/* SUB-TAB 3: LIVE BOT TESTER */}
+      {/* SUB-TAB 4: LIVE BOT TESTER */}
       {subTab === 'tester' && (
         <div className="flex-1 flex flex-col min-h-0 max-w-5xl w-full mx-auto px-3 sm:px-6 pt-3 pb-2">
           {/* Tester Controls Bar */}
-          <div className="rounded-2xl bg-[#13181E] border border-white/[0.08] p-3 mb-3 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+          <div className="rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/85 dark:border-white/[0.08] p-3 mb-3 flex flex-wrap items-center justify-between gap-2.5 shrink-0 apple-card">
             <div className="flex flex-wrap items-center gap-2 min-w-0">
               <div className="flex items-center gap-1.5 text-xs">
-                <MessageSquare className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span className="font-semibold text-white truncate max-w-[180px] sm:max-w-[260px]">
+                <MessageSquare className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
+                <span className="font-semibold text-slate-900 dark:text-white truncate max-w-[180px] sm:max-w-[260px]">
                   {activeDraft.title.trim() || 'Untitled Bot'}
                 </span>
-                <span className="text-slate-400">
+                <span className="text-slate-500 dark:text-slate-400">
                   as {activeDraft.chatName.trim() || 'Narrator'}
                 </span>
               </div>
@@ -2613,7 +2621,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                   value={testerGreetingId}
                   onChange={(e) => handleStartResetTest(e.target.value)}
                   disabled={isTesterStreaming}
-                  className="min-h-[34px] px-2.5 rounded-lg bg-[#0B0E11] border border-white/[0.08] text-xs text-slate-200 focus:outline-none focus:border-emerald-500/50"
+                  className="min-h-[34px] px-2.5 rounded-lg bg-slate-50 dark:bg-[#0B0E11] border border-slate-200 dark:border-white/[0.08] text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:border-[var(--accent-border)]"
                 >
                   {activeDraft.greetings.map((g, i) => (
                     <option key={g.id} value={g.id}>
@@ -2625,14 +2633,14 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <label className="flex items-center gap-1.5 text-xs text-slate-400">
+              <label className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
                 <span>You:</span>
                 <input
                   type="text"
                   value={testerUserName}
                   onChange={(e) => setTesterUserName(e.target.value)}
                   placeholder="Alex"
-                  className="w-24 min-h-[34px] px-2.5 rounded-lg bg-[#0B0E11] border border-white/[0.08] text-xs text-slate-100 focus:outline-none focus:border-emerald-500/50"
+                  className="w-24 min-h-[34px] px-2.5 rounded-lg bg-slate-50 dark:bg-[#0B0E11] border border-slate-200 dark:border-white/[0.08] text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[var(--accent-border)]"
                 />
               </label>
 
@@ -2640,7 +2648,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                 type="button"
                 onClick={() => setSubTab('reviewer')}
                 disabled={!hasAnyCardContent && testerMessages.length === 0}
-                className="min-h-[34px] px-3 rounded-lg bg-[#0B0E11] hover:bg-[#1A2129] border border-amber-500/35 text-xs font-medium text-amber-300 flex items-center gap-1.5 disabled:opacity-40"
+                className="min-h-[34px] px-3 rounded-lg bg-slate-100 dark:bg-[#0B0E11] hover:bg-slate-200 dark:hover:bg-[#1A2129] border border-amber-500/35 text-xs font-medium text-amber-700 dark:text-amber-300 flex items-center gap-1.5 disabled:opacity-40"
               >
                 <ClipboardCheck className="w-3.5 h-3.5" />
                 <span>Manager Review</span>
@@ -2650,16 +2658,16 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                 type="button"
                 onClick={() => handleStartResetTest()}
                 disabled={isTesterStreaming}
-                className="min-h-[34px] px-3 rounded-lg bg-[#0B0E11] hover:bg-[#1A2129] border border-white/[0.08] text-xs font-medium text-slate-200 flex items-center gap-1.5 disabled:opacity-40"
+                className="min-h-[34px] px-3 rounded-lg bg-slate-100 dark:bg-[#0B0E11] hover:bg-slate-200 dark:hover:bg-[#1A2129] border border-slate-200 dark:border-white/[0.08] text-xs font-medium text-slate-800 dark:text-slate-200 flex items-center gap-1.5 disabled:opacity-40"
               >
-                <RotateCcw className="w-3.5 h-3.5 text-emerald-400" />
+                <RotateCcw className="w-3.5 h-3.5 text-[var(--accent-text)]" />
                 <span>Reset Chat</span>
               </button>
             </div>
           </div>
 
           {hasActiveSafeguardWarning && (
-            <div className="mb-3 rounded-xl bg-rose-500/10 border border-rose-500/30 px-3 py-2 flex items-center justify-between gap-2 text-xs text-rose-200 shrink-0">
+            <div className="mb-3 rounded-xl bg-rose-500/10 border border-rose-500/30 px-3 py-2 flex items-center justify-between gap-2 text-xs text-rose-800 dark:text-rose-200 shrink-0">
               <span>Safeguard warning in draft ({safeguardResult.warnings[0]}). Switch to Builder to fix or verify 19+.</span>
               <button
                 type="button"
@@ -2677,10 +2685,10 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
             className="flex-1 overflow-y-auto space-y-4 pr-1 pb-4"
           >
             {testerMessages.length === 0 ? (
-              <div className="rounded-2xl bg-[#13181E] border border-white/[0.08] p-6 text-center space-y-2.5 my-6">
-                <Bot className="w-8 h-8 text-emerald-400 mx-auto" />
-                <p className="text-sm font-semibold text-white">Ready to Test Your Bot</p>
-                <p className="text-xs text-slate-400 max-w-md mx-auto">
+              <div className="rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/85 dark:border-white/[0.08] p-6 text-center space-y-2.5 my-6 apple-card">
+                <Bot className="w-8 h-8 text-[var(--accent-text)] mx-auto" />
+                <p className="text-sm font-semibold text-slate-900 dark:text-white">Ready to Test Your Bot</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
                   {activeDraft.personality.trim()
                     ? 'No Initial Message is written yet, or click Reset Chat after generating one — you can still send a test message below to test Personality & Scenario formatting.'
                     : 'Generate or write a Personality, Scenario, and Initial Message in Bot Builder first, then test live RP conversation here.'}
@@ -2689,7 +2697,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                   <button
                     type="button"
                     onClick={() => setSubTab('builder')}
-                    className="min-h-[36px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white"
+                    className="min-h-[36px] px-4 rounded-xl bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] text-xs font-semibold text-white"
                   >
                     Open Bot Builder
                   </button>
@@ -2709,13 +2717,13 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                     className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}
                   >
                     {isUser ? (
-                      <div className="max-w-[85%] rounded-2xl bg-emerald-700/90 text-white px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap">
+                      <div className="max-w-[85%] rounded-2xl bg-[var(--accent-bubble)] text-white px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap shadow-sm">
                         {msg.content}
                       </div>
                     ) : (
-                      <div className="w-full rounded-2xl bg-[#13181E] border border-white/[0.08] p-4 space-y-2.5">
+                      <div className="w-full rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/85 dark:border-white/[0.08] p-4 space-y-2.5 apple-card">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-emerald-300">
+                          <span className="text-xs font-semibold text-[var(--accent-text)]">
                             {activeDraft.chatName.trim() || 'Narrator'}
                             {msg.isOpening ? ' · Opening Greeting' : ''}
                           </span>
@@ -2724,7 +2732,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                               <button
                                 type="button"
                                 onClick={() => void handleTesterSend(true)}
-                                className="text-[11px] text-slate-400 hover:text-white flex items-center gap-1"
+                                className="text-[11px] text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white flex items-center gap-1"
                               >
                                 <RefreshCw className="w-3 h-3" />
                                 <span>Regenerate</span>
@@ -2733,12 +2741,12 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                             <button
                               type="button"
                               onClick={() => handleCopy(`tester-${msg.id}`, rendered)}
-                              className="text-[11px] text-slate-400 hover:text-white flex items-center gap-1"
+                              className="text-[11px] text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white flex items-center gap-1"
                             >
                               {copiedKey === `tester-${msg.id}` ? (
                                 <>
-                                  <Check className="w-3 h-3 text-emerald-400" />
-                                  <span className="text-emerald-400">Copied</span>
+                                  <Check className="w-3 h-3 text-[var(--accent-text)]" />
+                                  <span className="text-[var(--accent-text)]">Copied</span>
                                 </>
                               ) : (
                                 <>
@@ -2760,12 +2768,12 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                                   [msg.id]: !prev[msg.id],
                                 }))
                               }
-                              className="text-[11px] text-slate-400 hover:text-slate-200 underline underline-offset-2"
+                              className="text-[11px] text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 underline underline-offset-2"
                             >
                               {expandedThinkingIds[msg.id] ? 'Hide thinking' : 'Show thinking'}
                             </button>
                             {expandedThinkingIds[msg.id] && (
-                              <div className="mt-1.5 p-2.5 rounded-xl bg-[#0B0E11] border border-white/[0.06] text-xs text-slate-400 whitespace-pre-wrap">
+                              <div className="mt-1.5 p-2.5 rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200 dark:border-white/[0.06] text-xs text-slate-600 dark:text-slate-400 whitespace-pre-wrap">
                                 {msg.thinking}
                               </div>
                             )}
@@ -2773,7 +2781,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                         )}
 
                         {rendered ? (
-                          <div className="text-sm text-slate-100 leading-relaxed">
+                          <div className="text-sm text-slate-800 dark:text-slate-100 leading-relaxed">
                             <MarkdownRenderer
                               content={rendered}
                               syntaxTheme={settings.syntaxTheme}
@@ -2781,30 +2789,30 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                             />
                           </div>
                         ) : (
-                          <div className="flex items-center gap-2 text-xs text-slate-400 py-1">
-                            <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400" />
+                          <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 py-1">
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--accent-text)]" />
                             <span>Writing roleplay response...</span>
                           </div>
                         )}
 
                         {formatCheck && (
-                          <div className="pt-2 border-t border-white/[0.06] text-[11px] text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-1">
-                            <span className="font-medium text-slate-300">RP Format Check:</span>
-                            <span className={formatCheck.hasDialogue ? 'text-emerald-400' : 'text-slate-500'}>
+                          <div className="pt-2 border-t border-slate-100 dark:border-white/[0.06] text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <span className="font-medium text-slate-700 dark:text-slate-300">RP Format Check:</span>
+                            <span className={formatCheck.hasDialogue ? 'text-[var(--accent-text)] font-medium' : 'text-slate-400 dark:text-slate-500'}>
                               "Dialogue" {formatCheck.hasDialogue ? '✓' : '—'}
                             </span>
                             <span aria-hidden="true">·</span>
-                            <span className={formatCheck.hasNarration ? 'text-emerald-400' : 'text-slate-500'}>
+                            <span className={formatCheck.hasNarration ? 'text-[var(--accent-text)] font-medium' : 'text-slate-400 dark:text-slate-500'}>
                               *Narration* {formatCheck.hasNarration ? '✓' : '—'}
                             </span>
                             <span aria-hidden="true">·</span>
-                            <span className={formatCheck.hasThoughts ? 'text-emerald-400' : 'text-slate-500'}>
+                            <span className={formatCheck.hasThoughts ? 'text-[var(--accent-text)] font-medium' : 'text-slate-400 dark:text-slate-500'}>
                               `Thoughts` {formatCheck.hasThoughts ? '✓' : '—'}
                             </span>
                             {formatCheck.mixedWarning && (
                               <>
                                 <span aria-hidden="true">·</span>
-                                <span className="text-amber-300">
+                                <span className="text-amber-600 dark:text-amber-300">
                                   Warning: dialogue quotes detected inside *narration*
                                 </span>
                               </>
@@ -2820,14 +2828,14 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
           </div>
 
           {testerError && (
-            <div className="mb-2 rounded-xl bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-xs text-rose-200 shrink-0">
+            <div className="mb-2 rounded-xl bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-xs text-rose-800 dark:text-rose-200 shrink-0">
               {testerError}
             </div>
           )}
 
           {/* Tester Composer */}
-          <div className="shrink-0 pb-16 lg:pb-2 pt-2 border-t border-white/[0.06]">
-            <div className="flex items-end gap-2 bg-[#13181E] border border-white/[0.1] rounded-2xl p-2">
+          <div className="shrink-0 pb-16 lg:pb-2 pt-2 border-t border-slate-200/80 dark:border-white/[0.06]">
+            <div className="flex items-end gap-2 bg-white dark:bg-[#13181E] border border-slate-200/90 dark:border-white/[0.1] rounded-2xl p-2 apple-card">
               <textarea
                 value={testerInput}
                 onChange={(e) => setTesterInput(e.target.value)}
@@ -2839,7 +2847,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                 }}
                 rows={2}
                 placeholder={`Reply as ${testerUserName.trim() || 'Alex'} to test dialogue, narration & memory...`}
-                className="flex-1 bg-transparent px-2.5 py-1.5 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none resize-none max-h-28"
+                className="flex-1 bg-transparent px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none resize-none max-h-28"
               />
               {isTesterStreaming ? (
                 <button
@@ -2856,7 +2864,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                   onClick={() => void handleTesterSend(false)}
                   disabled={!testerInput.trim()}
                   aria-label="Send test message"
-                  className="min-h-[40px] min-w-[40px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white flex items-center justify-center shrink-0 disabled:opacity-40"
+                  className="min-h-[40px] min-w-[40px] px-3 rounded-xl bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] text-white flex items-center justify-center shrink-0 disabled:opacity-40"
                 >
                   <Send className="w-4 h-4" />
                 </button>
@@ -2912,21 +2920,21 @@ const FieldEditorCard: React.FC<FieldEditorCardProps> = ({
 }) => {
   return (
     <section
-      className={`rounded-2xl bg-[#13181E] border p-4 space-y-2.5 transition-colors ${
-        isHighlighted ? 'border-amber-400 ring-1 ring-amber-400/40' : 'border-white/[0.08]'
+      className={`rounded-2xl bg-white dark:bg-[#13181E] border p-4 space-y-2.5 transition-colors apple-card ${
+        isHighlighted ? 'border-amber-400 ring-1 ring-amber-400/40' : 'border-slate-200/85 dark:border-white/[0.08]'
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <label htmlFor={id} className="text-sm font-semibold text-white">
+            <label htmlFor={id} className="text-sm font-semibold text-slate-900 dark:text-white">
               {label}
             </label>
-            <span className="text-[11px] font-mono text-slate-400 tabular-nums">
+            <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
               · ~{tokens} tok
             </span>
           </div>
-          <p className="text-xs text-slate-400">{hint}</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">{hint}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
@@ -2935,12 +2943,12 @@ const FieldEditorCard: React.FC<FieldEditorCardProps> = ({
             type="button"
             onClick={onAiGenerate}
             disabled={disableAi}
-            className="min-h-[32px] px-2.5 rounded-lg bg-[#0B0E11] hover:bg-[#1A2129] border border-white/[0.08] text-[11px] font-medium text-slate-200 flex items-center gap-1 disabled:opacity-40"
+            className="min-h-[32px] px-2.5 rounded-lg bg-slate-100 dark:bg-[#0B0E11] hover:bg-slate-200 dark:hover:bg-[#1A2129] border border-slate-200 dark:border-white/[0.08] text-[11px] font-medium text-slate-800 dark:text-slate-200 flex items-center gap-1 disabled:opacity-40"
           >
             {isBusy ? (
-              <Loader2 className="w-3 h-3 animate-spin text-emerald-400" />
+              <Loader2 className="w-3 h-3 animate-spin text-[var(--accent-text)]" />
             ) : (
-              <RefreshCw className="w-3 h-3 text-emerald-400" />
+              <RefreshCw className="w-3 h-3 text-[var(--accent-text)]" />
             )}
             <span>{value.trim() ? 'Rewrite' : 'Generate'}</span>
           </button>
@@ -2950,7 +2958,7 @@ const FieldEditorCard: React.FC<FieldEditorCardProps> = ({
               type="button"
               onClick={onAiExpand}
               disabled={disableAi}
-              className="min-h-[32px] px-2.5 rounded-lg bg-[#0B0E11] hover:bg-[#1A2129] border border-white/[0.08] text-[11px] font-medium text-slate-300 disabled:opacity-40"
+              className="min-h-[32px] px-2.5 rounded-lg bg-slate-100 dark:bg-[#0B0E11] hover:bg-slate-200 dark:hover:bg-[#1A2129] border border-slate-200 dark:border-white/[0.08] text-[11px] font-medium text-slate-700 dark:text-slate-300 disabled:opacity-40"
             >
               Expand
             </button>
@@ -2961,7 +2969,7 @@ const FieldEditorCard: React.FC<FieldEditorCardProps> = ({
               type="button"
               onClick={onAiPolish}
               disabled={disableAi}
-              className="min-h-[32px] px-2.5 rounded-lg bg-[#0B0E11] hover:bg-[#1A2129] border border-white/[0.08] text-[11px] font-medium text-slate-300 disabled:opacity-40"
+              className="min-h-[32px] px-2.5 rounded-lg bg-slate-100 dark:bg-[#0B0E11] hover:bg-slate-200 dark:hover:bg-[#1A2129] border border-slate-200 dark:border-white/[0.08] text-[11px] font-medium text-slate-700 dark:text-slate-300 disabled:opacity-40"
             >
               Polish
             </button>
@@ -2971,11 +2979,11 @@ const FieldEditorCard: React.FC<FieldEditorCardProps> = ({
             type="button"
             onClick={onCopy}
             disabled={!value.trim()}
-            className="min-h-[32px] px-3 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/30 text-[11px] font-semibold text-emerald-300 flex items-center gap-1 disabled:opacity-40"
+            className="min-h-[32px] px-3 rounded-lg bg-[var(--accent-soft)] hover:opacity-85 border border-[var(--accent-border)] text-[11px] font-semibold text-[var(--accent-text)] flex items-center gap-1 disabled:opacity-40"
           >
             {isCopied ? (
               <>
-                <Check className="w-3.5 h-3.5 text-emerald-400" />
+                <Check className="w-3.5 h-3.5 text-[var(--accent-text)]" />
                 <span>Copied</span>
               </>
             ) : (
@@ -2996,7 +3004,7 @@ const FieldEditorCard: React.FC<FieldEditorCardProps> = ({
         onChange={(e) => onChange(e.target.value)}
         rows={rows}
         placeholder={placeholder}
-        className="w-full rounded-xl bg-[#0B0E11] border border-white/[0.08] px-3.5 py-3 text-[13px] sm:text-sm leading-relaxed text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-emerald-500/50 resize-y font-sans"
+        className="w-full rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200 dark:border-white/[0.08] px-3.5 py-3 text-[13px] sm:text-sm leading-relaxed text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-600 focus:outline-none focus:border-[var(--accent-border)] resize-y font-sans"
       />
     </section>
   );

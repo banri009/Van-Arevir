@@ -4,33 +4,176 @@
 
 @layer base {
   :root {
+    color-scheme: light;
+    --bg-canvas: #f5f6f8;
+    --bg-surface: #ffffff;
+    --bg-elevated: #eef1f5;
+    --border-hairline: rgba(15, 23, 42, 0.08);
+    --text-primary: #0f172a;
+    --text-secondary: #475569;
+
+    /* Default Accent: Deep Apple Emerald (Light Mode) */
+    --accent-solid: #0f764a;
+    --accent-hover: #0d643f;
+    --accent-soft: rgba(15, 118, 74, 0.11);
+    --accent-border: rgba(15, 118, 74, 0.32);
+    --accent-text: #0f764a;
+    --accent-bubble: #0e6b44;
+    --accent-glow: rgba(15, 118, 74, 0.22);
+    --accent-on-solid: #ffffff;
+  }
+
+  .dark {
+    color-scheme: dark;
     --bg-canvas: #0b0e11;
     --bg-surface: #13181e;
     --bg-elevated: #1a2129;
     --border-hairline: rgba(255, 255, 255, 0.08);
     --text-primary: #f1f5f9;
     --text-secondary: #94a3b8;
-    --accent-emerald: #10b981;
+
+    /* Default Accent: Emerald (Dark Mode) */
+    --accent-solid: #059669;
+    --accent-hover: #10b981;
+    --accent-soft: rgba(16, 185, 129, 0.14);
+    --accent-border: rgba(16, 185, 129, 0.35);
+    --accent-text: #34d399;
     --accent-bubble: #0d5c43;
+    --accent-glow: rgba(16, 185, 129, 0.28);
+    --accent-on-solid: #ffffff;
+  }
+
+  /* Color Options — Light Mode */
+  :root[data-accent="blue"] {
+    --accent-solid: #007aff;
+    --accent-hover: #0066d6;
+    --accent-soft: rgba(0, 122, 255, 0.11);
+    --accent-border: rgba(0, 122, 255, 0.32);
+    --accent-text: #0066d6;
+    --accent-bubble: #007aff;
+    --accent-glow: rgba(0, 122, 255, 0.22);
+    --accent-on-solid: #ffffff;
+  }
+
+  :root[data-accent="indigo"] {
+    --accent-solid: #5856d6;
+    --accent-hover: #4947c4;
+    --accent-soft: rgba(88, 86, 214, 0.11);
+    --accent-border: rgba(88, 86, 214, 0.32);
+    --accent-text: #4947c4;
+    --accent-bubble: #5856d6;
+    --accent-glow: rgba(88, 86, 214, 0.22);
+    --accent-on-solid: #ffffff;
+  }
+
+  :root[data-accent="rose"] {
+    --accent-solid: #e11d48;
+    --accent-hover: #be123c;
+    --accent-soft: rgba(225, 29, 72, 0.1);
+    --accent-border: rgba(225, 29, 72, 0.3);
+    --accent-text: #be123c;
+    --accent-bubble: #e11d48;
+    --accent-glow: rgba(225, 29, 72, 0.22);
+    --accent-on-solid: #ffffff;
+  }
+
+  :root[data-accent="amber"] {
+    --accent-solid: #d97706;
+    --accent-hover: #b45309;
+    --accent-soft: rgba(217, 119, 6, 0.12);
+    --accent-border: rgba(217, 119, 6, 0.32);
+    --accent-text: #b45309;
+    --accent-bubble: #c26105;
+    --accent-glow: rgba(217, 119, 6, 0.22);
+    --accent-on-solid: #ffffff;
+  }
+
+  :root[data-accent="graphite"] {
+    --accent-solid: #1e293b;
+    --accent-hover: #0f172a;
+    --accent-soft: rgba(30, 41, 59, 0.1);
+    --accent-border: rgba(30, 41, 59, 0.28);
+    --accent-text: #1e293b;
+    --accent-bubble: #1e293b;
+    --accent-glow: rgba(30, 41, 59, 0.18);
+    --accent-on-solid: #ffffff;
+  }
+
+  /* Color Options — Dark Mode */
+  :root.dark[data-accent="blue"] {
+    --accent-solid: #0a84ff;
+    --accent-hover: #3b9cff;
+    --accent-soft: rgba(10, 132, 255, 0.16);
+    --accent-border: rgba(59, 156, 255, 0.38);
+    --accent-text: #60a5fa;
+    --accent-bubble: #0b5ed7;
+    --accent-glow: rgba(10, 132, 255, 0.3);
+    --accent-on-solid: #ffffff;
+  }
+
+  :root.dark[data-accent="indigo"] {
+    --accent-solid: #6366f1;
+    --accent-hover: #818cf8;
+    --accent-soft: rgba(99, 102, 241, 0.16);
+    --accent-border: rgba(129, 140, 248, 0.38);
+    --accent-text: #a5b4fc;
+    --accent-bubble: #4338ca;
+    --accent-glow: rgba(99, 102, 241, 0.3);
+    --accent-on-solid: #ffffff;
+  }
+
+  :root.dark[data-accent="rose"] {
+    --accent-solid: #e11d48;
+    --accent-hover: #f43f5e;
+    --accent-soft: rgba(244, 63, 94, 0.15);
+    --accent-border: rgba(251, 113, 133, 0.38);
+    --accent-text: #fda4af;
+    --accent-bubble: #9f1239;
+    --accent-glow: rgba(244, 63, 94, 0.28);
+    --accent-on-solid: #ffffff;
+  }
+
+  :root.dark[data-accent="amber"] {
+    --accent-solid: #d97706;
+    --accent-hover: #f59e0b;
+    --accent-soft: rgba(245, 158, 11, 0.15);
+    --accent-border: rgba(251, 191, 36, 0.38);
+    --accent-text: #fcd34d;
+    --accent-bubble: #92400e;
+    --accent-glow: rgba(245, 158, 11, 0.28);
+    --accent-on-solid: #ffffff;
+  }
+
+  :root.dark[data-accent="graphite"] {
+    --accent-solid: #475569;
+    --accent-hover: #64748b;
+    --accent-soft: rgba(148, 163, 184, 0.15);
+    --accent-border: rgba(148, 163, 184, 0.35);
+    --accent-text: #e2e8f0;
+    --accent-bubble: #334155;
+    --accent-glow: rgba(148, 163, 184, 0.24);
+    --accent-on-solid: #ffffff;
   }
 
   html,
   body {
     height: 100%;
-    background-color: #0b0e11;
-    color: #f1f5f9;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
     font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     overscroll-behavior-y: contain;
     -webkit-tap-highlight-color: transparent;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    transition: background-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+      color 220ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   h1,
   h2,
   h3,
   .font-display {
-    font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif;
+    font-family: 'Outfit', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   }
 
   code,
@@ -50,7 +193,16 @@
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* Sleek Dark Mode Scrollbars */
+/* Hide scrollbars cleanly where horizontal pills scroll */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Sleek Theme-Aware Scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -61,12 +213,20 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.22);
+  background: rgba(100, 116, 139, 0.25);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.4);
+  background: rgba(100, 116, 139, 0.45);
+}
+
+/* Apple-style soft elevation cards in light mode */
+.apple-card {
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+.dark .apple-card {
+  box-shadow: none;
 }
 
 /* Off-screen layout/paint skipping for long conversations */

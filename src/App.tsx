@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import { Bot, List, MessageCircle, Settings as SettingsIcon, Smartphone, WifiOff } from 'lucide-react';
 import {
   ApiProfile,
@@ -33,6 +34,7 @@ import { ModelSelectorSheet } from './components/ModelSelectorSheet';
 import { ExportModal } from './components/ExportModal';
 import { AndroidApkModal } from './components/AndroidApkModal';
 import { JanitorMakerTab } from './components/JanitorMakerTab';
+import { ArevirSmileyAvatar } from './components/ArevirSmileyAvatar';
 
 function makeTitleFromText(text: string, attachments: MessageAttachment[]): string {
   const cleaned = text.replace(/https?:\/\/\S+/g, '').trim();
@@ -73,6 +75,17 @@ export default function App() {
       }
     });
   }, []);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const isLight = settings.themeMode === 'light';
+    root.classList.toggle('dark', !isLight);
+    root.dataset.accent = settings.accentColor || 'emerald';
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', isLight ? '#F5F6F8' : '#0B0E11');
+    }
+  }, [settings.themeMode, settings.accentColor]);
 
   const handleUpdateSettings = useCallback((patch: Partial<AppSettings>) => {
     setSettings((prev) => {
@@ -751,23 +764,21 @@ export default function App() {
   }, [settings.apiKey]);
 
   return (
-    <div className="h-[100dvh] w-full bg-[#0B0E11] text-slate-100 flex overflow-hidden">
+    <div className="h-[100dvh] w-full bg-[#F5F6F8] dark:bg-[#0B0E11] text-slate-900 dark:text-slate-100 flex overflow-hidden transition-colors duration-200">
       {/* Desktop Left Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col w-80 shrink-0 border-r border-white/[0.08] bg-[#0B0E11]">
-        <div className="px-4 py-3.5 border-b border-white/[0.06] flex items-center justify-between">
+      <aside className="hidden lg:flex lg:flex-col w-80 shrink-0 border-r border-slate-200/90 dark:border-white/[0.08] bg-[#F5F6F8] dark:bg-[#0B0E11]">
+        <div className="px-4 py-3.5 border-b border-slate-200/80 dark:border-white/[0.06] bg-white/70 dark:bg-transparent backdrop-blur-xl flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-[#13181E] border border-white/[0.1] flex items-center justify-center font-display font-bold text-white">
-              A<span className="text-emerald-400">.</span>
-            </div>
-            <span className="font-display text-base font-semibold text-white whitespace-nowrap">
-              ArevirVan Ai App
+            <ArevirSmileyAvatar mode={isStreaming ? 'thinking' : 'idle'} size="md" />
+            <span className="font-display text-base font-bold tracking-tight whitespace-nowrap text-slate-900 dark:text-white">
+              ArevirVan <span className="text-[var(--accent-text)]">AI</span>
             </span>
           </div>
           {!isInstalled && isInstallable && (
             <button
               type="button"
               onClick={() => setAndroidModalOpen(true)}
-              className="px-2.5 py-1 rounded-lg bg-emerald-600/20 text-emerald-300 text-xs font-medium hover:bg-emerald-600/30"
+              className="px-2.5 py-1 rounded-lg bg-[var(--accent-soft)] text-[var(--accent-text)] text-xs font-semibold hover:opacity-90 transition-opacity"
             >
               Install
             </button>
@@ -785,28 +796,28 @@ export default function App() {
           />
         </div>
 
-        <div className="p-3 border-t border-white/[0.08] space-y-2 bg-[#0B0E11]">
+        <div className="p-3 border-t border-slate-200/80 dark:border-white/[0.08] space-y-2 bg-white/75 dark:bg-[#0B0E11] backdrop-blur-xl">
           <button
             type="button"
             onClick={() => setActiveTab(activeTab === 'janitor' ? 'chat' : 'janitor')}
-            className={`w-full min-h-[44px] px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-colors ${
+            className={`w-full min-h-[44px] px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all active:scale-[0.98] ${
               activeTab === 'janitor'
-                ? 'bg-emerald-600 text-white'
-                : 'bg-[#13181E] hover:bg-[#1A2129] border border-emerald-500/25 text-emerald-300'
+                ? 'bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] text-white shadow-sm'
+                : 'bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-[var(--accent-border)] text-[var(--accent-text)] apple-card'
             }`}
           >
             <Bot className="w-4 h-4" />
-            <span>{activeTab === 'janitor' ? 'Back to Chat' : 'Janitor Bot Maker'}</span>
+            <span>{activeTab === 'janitor' ? 'Back to Chat' : 'Creator Studio'}</span>
           </button>
 
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
               onClick={() => setActiveTab(activeTab === 'settings' ? 'chat' : 'settings')}
-              className={`min-h-[42px] px-3 rounded-xl text-xs font-medium flex items-center justify-center gap-2 transition-colors ${
+              className={`min-h-[42px] px-3 rounded-xl text-xs font-medium flex items-center justify-center gap-2 transition-all active:scale-[0.98] ${
                 activeTab === 'settings'
-                  ? 'bg-emerald-600 text-white'
-                  : 'bg-[#13181E] hover:bg-[#1A2129] border border-white/[0.08] text-slate-200'
+                  ? 'bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] text-white shadow-sm'
+                  : 'bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-slate-200/90 dark:border-white/[0.08] text-slate-700 dark:text-slate-200 apple-card'
               }`}
             >
               <SettingsIcon className="w-4 h-4" />
@@ -816,9 +827,9 @@ export default function App() {
             <button
               type="button"
               onClick={() => setAndroidModalOpen(true)}
-              className="min-h-[42px] px-3 rounded-xl bg-[#13181E] hover:bg-[#1A2129] border border-white/[0.08] text-xs font-medium text-slate-200 flex items-center justify-center gap-2 transition-colors"
+              className="min-h-[42px] px-3 rounded-xl bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-slate-200/90 dark:border-white/[0.08] text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center justify-center gap-2 transition-all active:scale-[0.98] apple-card"
             >
-              <Smartphone className="w-4 h-4 text-emerald-400" />
+              <Smartphone className="w-4 h-4 text-[var(--accent-text)]" />
               <span>Android APK</span>
             </button>
           </div>
@@ -828,13 +839,19 @@ export default function App() {
       {/* Main Content Area */}
       <main className="flex-1 flex flex-col min-w-0 h-full relative">
         {!isOnline && (
-          <div className="bg-amber-500/15 border-b border-amber-500/30 px-4 py-1.5 text-xs text-amber-200 flex items-center justify-center gap-2">
+          <div className="bg-amber-500/15 border-b border-amber-500/30 px-4 py-1.5 text-xs text-amber-800 dark:text-amber-200 flex items-center justify-center gap-2">
             <WifiOff className="w-3.5 h-3.5" />
             <span>Offline mode — Local chat history and JSON exports remain available.</span>
           </div>
         )}
 
-        <div className="flex-1 min-h-0">
+        <motion.div
+          key={activeTab}
+          initial={{ opacity: 0.92, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+          className="flex-1 min-h-0"
+        >
           {activeTab === 'settings' ? (
             <SettingsTab
               settings={settings}
@@ -916,19 +933,19 @@ export default function App() {
               />
             </div>
           )}
-        </div>
+        </motion.div>
 
-        {/* Mobile Bottom Tab Bar */}
+        {/* Mobile Bottom Tab Bar — Apple frosted glass style */}
         {activeTab !== 'chat' && (
           <nav
             aria-label="Primary navigation"
-            className="lg:hidden bg-[#13181E]/95 backdrop-blur-md border-t border-white/[0.08] pb-safe shrink-0"
+            className="lg:hidden bg-white/88 dark:bg-[#13181E]/92 backdrop-blur-xl border-t border-slate-200/85 dark:border-white/[0.08] pb-safe shrink-0"
           >
             <div className="grid grid-cols-4 h-16 items-center">
               <button
                 type="button"
                 onClick={() => setActiveTab('chat')}
-                className="min-h-[48px] flex flex-col items-center justify-center gap-1 text-slate-400 hover:text-slate-200 transition-colors"
+                className="min-h-[48px] flex flex-col items-center justify-center gap-1 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition-all active:scale-95"
               >
                 <MessageCircle className="w-5 h-5" />
                 <span className="text-[11px] font-medium">Chat</span>
@@ -937,8 +954,10 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setActiveTab('chats')}
-                className={`min-h-[48px] flex flex-col items-center justify-center gap-1 transition-colors ${
-                  activeTab === 'chats' ? 'text-emerald-400' : 'text-slate-400 hover:text-slate-200'
+                className={`min-h-[48px] flex flex-col items-center justify-center gap-1 transition-all active:scale-95 ${
+                  activeTab === 'chats'
+                    ? 'text-[var(--accent-text)] font-semibold'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
                 <List className="w-5 h-5" />
@@ -948,21 +967,23 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setActiveTab('janitor')}
-                className={`min-h-[48px] flex flex-col items-center justify-center gap-1 transition-colors ${
-                  activeTab === 'janitor' ? 'text-emerald-400' : 'text-slate-400 hover:text-slate-200'
+                className={`min-h-[48px] flex flex-col items-center justify-center gap-1 transition-all active:scale-95 ${
+                  activeTab === 'janitor'
+                    ? 'text-[var(--accent-text)] font-semibold'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
                 <Bot className="w-5 h-5" />
-                <span className="text-[11px] font-medium">Bot Maker</span>
+                <span className="text-[11px] font-medium">Creator</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab('settings')}
-                className={`min-h-[48px] flex flex-col items-center justify-center gap-1 transition-colors ${
+                className={`min-h-[48px] flex flex-col items-center justify-center gap-1 transition-all active:scale-95 ${
                   activeTab === 'settings'
-                    ? 'text-emerald-400'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'text-[var(--accent-text)] font-semibold'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
                 <SettingsIcon className="w-5 h-5" />

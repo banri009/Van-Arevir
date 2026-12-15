@@ -32,7 +32,24 @@
       rel="stylesheet"
     />
   </head>
-  <body class="bg-[#0B0E11] text-[#F1F5F9] antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
+  <body class="bg-[#F5F6F8] dark:bg-[#0B0E11] text-slate-900 dark:text-[#F1F5F9] antialiased selection:bg-emerald-500/30 selection:text-emerald-900 dark:selection:text-emerald-200">
+    <script>
+      try {
+        var raw = localStorage.getItem('arevirvan_ai_settings_v1');
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          var isLight = parsed && parsed.themeMode === 'light';
+          document.documentElement.classList.toggle('dark', !isLight);
+          if (parsed && parsed.accentColor) {
+            document.documentElement.dataset.accent = parsed.accentColor;
+          }
+          var metaTheme = document.querySelector('meta[name="theme-color"]');
+          if (metaTheme) {
+            metaTheme.setAttribute('content', isLight ? '#F5F6F8' : '#0B0E11');
+          }
+        }
+      } catch (e) {}
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

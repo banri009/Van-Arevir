@@ -378,10 +378,10 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
     };
 
     return (
-      <div className="px-3 sm:px-6 pb-3 pt-2 pb-safe bg-[#0B0E11] border-t border-white/[0.06] relative shrink-0">
+      <div className="px-3 sm:px-6 pb-3 pt-2 pb-safe bg-[#F5F6F8]/95 dark:bg-[#0B0E11]/95 backdrop-blur-xl border-t border-slate-200/80 dark:border-white/[0.06] relative shrink-0">
         <div className="max-w-3xl mx-auto">
           {voiceError && (
-            <div className="mb-2 flex items-center justify-between rounded-xl bg-amber-500/15 border border-amber-500/30 px-3 py-1.5 text-xs text-amber-200">
+            <div className="mb-2 flex items-center justify-between rounded-xl bg-amber-500/15 border border-amber-500/30 px-3 py-1.5 text-xs text-amber-800 dark:text-amber-200">
               <span>{voiceError}</span>
               <button type="button" onClick={() => setVoiceError('')} className="ml-2">
                 <X className="w-3.5 h-3.5" />
@@ -391,20 +391,20 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
 
           {/* Prompt Library Popover */}
           {showPromptMenu && (
-            <div className="mb-2.5 rounded-2xl bg-[#13181E] border border-white/[0.12] p-2.5 shadow-xl">
-              <div className="flex items-center justify-between px-1.5 pb-2 border-b border-white/[0.06]">
-                <span className="text-xs font-medium text-slate-300">
+            <div className="mb-2.5 rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200 dark:border-white/[0.12] p-2.5 shadow-xl apple-card">
+              <div className="flex items-center justify-between px-1.5 pb-2 border-b border-slate-200/80 dark:border-white/[0.06]">
+                <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
                   Prompt Library & Personas
                 </span>
                 <button
                   type="button"
                   onClick={() => setShowPromptMenu(false)}
-                  className="text-slate-400 hover:text-white"
+                  className="text-slate-400 hover:text-slate-800 dark:hover:text-white"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <div className="max-h-52 overflow-y-auto divide-y divide-white/[0.05] mt-1">
+              <div className="max-h-52 overflow-y-auto divide-y divide-slate-100 dark:divide-white/[0.05] mt-1">
                 {promptPresets.map((preset) => {
                   const isActive = systemPrompt === preset.systemPrompt;
                   return (
@@ -417,13 +417,13 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
                         onClick={() => handleApplyPreset(preset, false)}
                         className="flex-1 text-left min-w-0"
                       >
-                        <div className="text-xs font-medium text-slate-100 flex items-center gap-1.5">
+                        <div className="text-xs font-medium text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
                           <span className="truncate">{preset.name}</span>
                           {isActive && (
-                            <span className="text-[10px] text-emerald-400">Active</span>
+                            <span className="text-[10px] font-semibold text-[var(--accent-text)]">Active</span>
                           )}
                         </div>
-                        <div className="text-[11px] text-slate-400 truncate">
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                           {preset.systemPrompt}
                         </div>
                       </button>
@@ -431,7 +431,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
                         <button
                           type="button"
                           onClick={() => handleApplyPreset(preset, true)}
-                          className="min-h-[30px] px-2.5 rounded-lg bg-[#1A2129] hover:bg-emerald-600/20 text-[11px] text-emerald-400 whitespace-nowrap shrink-0"
+                          className="min-h-[30px] px-2.5 rounded-lg bg-slate-100 dark:bg-[#1A2129] hover:bg-[var(--accent-soft)] text-[11px] font-medium text-[var(--accent-text)] whitespace-nowrap shrink-0 transition-colors"
                         >
                           Insert
                         </button>
@@ -445,13 +445,13 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
 
           {/* Scrollable Preview Drawer for Pending Text/Code/JSON/PDF Attachment */}
           {previewAttachment && previewAttachment.content && (
-            <div className="mb-2.5 rounded-2xl bg-[#13181E] border border-white/[0.12] overflow-hidden shadow-xl">
-              <div className="px-3 py-2 border-b border-white/[0.06] flex items-center justify-between gap-2">
+            <div className="mb-2.5 rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200 dark:border-white/[0.12] overflow-hidden shadow-xl apple-card">
+              <div className="px-3 py-2 border-b border-slate-200/80 dark:border-white/[0.06] flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="text-xs font-mono font-medium text-slate-100 truncate">
+                  <div className="text-xs font-mono font-medium text-slate-900 dark:text-slate-100 truncate">
                     {previewAttachment.name}
                   </div>
-                  <div className="text-[10px] font-mono text-slate-400 tabular-nums">
+                  <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
                     {(previewAttachment.lineCount || previewAttachment.content.split('\n').length).toLocaleString()} lines ·{' '}
                     ~{estimateTokens(previewAttachment.content).toLocaleString()} tok
                   </div>
@@ -468,7 +468,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
                         scheduleTextareaResize(txt);
                         textareaRef.current?.focus();
                       }}
-                      className="min-h-[28px] px-2 rounded-lg bg-[#1A2129] hover:bg-[#232D38] text-[11px] font-medium text-emerald-300"
+                      className="min-h-[28px] px-2 rounded-lg bg-slate-100 dark:bg-[#1A2129] hover:bg-slate-200 dark:hover:bg-[#232D38] text-[11px] font-medium text-[var(--accent-text)] transition-colors"
                     >
                       Edit as Text
                     </button>
@@ -477,19 +477,19 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
                     type="button"
                     onClick={() => setPreviewAttId(null)}
                     aria-label="Close preview"
-                    className="p-1 text-slate-400 hover:text-white"
+                    className="p-1 text-slate-400 hover:text-slate-800 dark:hover:text-white"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
               </div>
-              <pre className="max-h-44 overflow-y-auto overscroll-contain px-3 py-2.5 text-xs leading-relaxed text-slate-200 whitespace-pre-wrap break-words font-sans m-0">
+              <pre className="max-h-44 overflow-y-auto overscroll-contain px-3 py-2.5 text-xs leading-relaxed text-slate-800 dark:text-slate-200 whitespace-pre-wrap break-words font-sans m-0">
                 {previewAttachment.content}
               </pre>
             </div>
           )}
 
-          {/* Pending Attachments Bar (Grok-style compact file chips) */}
+          {/* Pending Attachments Bar */}
           {pendingAttachments.length > 0 && (
             <div className="mb-2 flex flex-wrap gap-2">
               {pendingAttachments.map((att) => {
@@ -499,10 +499,10 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
                 return (
                   <div
                     key={att.id}
-                    className={`flex items-center gap-2 rounded-xl border px-2.5 py-1.5 max-w-[260px] transition-colors ${
+                    className={`flex items-center gap-2 rounded-xl border px-2.5 py-1.5 max-w-[260px] transition-colors apple-card ${
                       isPreviewOpen
-                        ? 'bg-emerald-500/15 border-emerald-500/40'
-                        : 'bg-[#13181E] border-white/[0.1]'
+                        ? 'bg-[var(--accent-soft)] border-[var(--accent-border)]'
+                        : 'bg-white dark:bg-[#13181E] border-slate-200/90 dark:border-white/[0.1]'
                     }`}
                   >
                     <button
@@ -520,26 +520,26 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
                           className="w-7 h-7 rounded-lg object-cover shrink-0"
                         />
                       ) : att.kind === 'excel' ? (
-                        <FileSpreadsheet className="w-4 h-4 text-emerald-400 shrink-0" />
+                        <FileSpreadsheet className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
                       ) : att.kind === 'pdf' ? (
-                        <FileText className="w-4 h-4 text-emerald-400 shrink-0" />
+                        <FileText className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
                       ) : att.kind === 'link' ? (
-                        <Globe className="w-4 h-4 text-emerald-400 shrink-0" />
+                        <Globe className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
                       ) : att.kind === 'json' ? (
-                        <FileJson className="w-4 h-4 text-emerald-400 shrink-0" />
+                        <FileJson className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
                       ) : (
-                        <FileCode2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                        <FileCode2 className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
                       )}
                       <div className="min-w-0">
-                        <div className="text-xs text-slate-200 truncate font-mono">
+                        <div className="text-xs text-slate-800 dark:text-slate-200 truncate font-mono">
                           {att.name}
                         </div>
                         {att.kind === 'excel' && att.excelMeta ? (
-                          <div className="text-[10px] text-slate-400 font-mono truncate">
+                          <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono truncate">
                             {att.excelMeta.sheetCount} sheets · {att.excelMeta.totalRows} rows
                           </div>
                         ) : canPreview ? (
-                          <div className="text-[10px] text-slate-400 font-mono truncate tabular-nums">
+                          <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono truncate tabular-nums">
                             {att.lineCount || 1} lines · ~{tokCount} tok · tap to scroll
                           </div>
                         ) : null}
@@ -552,7 +552,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
                         onRemovePendingAttachment(att.id);
                       }}
                       aria-label={`Remove ${att.name}`}
-                      className="p-1 rounded-md text-slate-400 hover:text-white shrink-0"
+                      className="p-1 rounded-md text-slate-400 hover:text-slate-800 dark:hover:text-white shrink-0"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -562,9 +562,9 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
             </div>
           )}
 
-          {/* Quick Excel Task Chips when an Excel spreadsheet is attached */}
+          {/* Quick Excel Task Chips */}
           {hasPendingExcel && (
-            <div className="mb-2 flex items-center gap-1.5 overflow-x-auto pb-1">
+            <div className="mb-2 flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
               {EXCEL_QUICK_TASKS.map((task) => (
                 <button
                   key={task.label}
@@ -574,7 +574,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
                     scheduleTextareaResize(task.prompt);
                     textareaRef.current?.focus();
                   }}
-                  className="min-h-[32px] px-2.5 rounded-full bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/25 text-[11px] font-medium text-emerald-300 whitespace-nowrap shrink-0 transition-colors"
+                  className="min-h-[32px] px-2.5 rounded-full bg-[var(--accent-soft)] hover:opacity-85 border border-[var(--accent-border)] text-[11px] font-medium text-[var(--accent-text)] whitespace-nowrap shrink-0 transition-opacity"
                 >
                   {task.label}
                 </button>
@@ -584,14 +584,14 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
 
           {/* Toolbar Strip above Input */}
           <div className="mb-2 flex items-center justify-between gap-2 px-1">
-            <div className="flex items-center gap-1.5 overflow-x-auto">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
               <button
                 type="button"
                 onClick={onToggleWebSearch}
-                className={`min-h-[32px] px-2.5 rounded-full border text-[11px] font-medium flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                className={`min-h-[32px] px-2.5 rounded-full border text-[11px] font-medium flex items-center gap-1.5 whitespace-nowrap transition-all ${
                   webSearchEnabled
-                    ? 'bg-emerald-600/20 border-emerald-500/40 text-emerald-300'
-                    : 'bg-[#13181E] border-white/[0.08] text-slate-400 hover:text-slate-200'
+                    ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent-text)]'
+                    : 'bg-white dark:bg-[#13181E] border-slate-200/90 dark:border-white/[0.08] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 apple-card'
                 }`}
               >
                 <Globe className="w-3.5 h-3.5" />
@@ -601,10 +601,10 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
               <button
                 type="button"
                 onClick={() => setShowPromptMenu((s) => !s)}
-                className={`min-h-[32px] px-2.5 rounded-full border text-[11px] font-medium flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                className={`min-h-[32px] px-2.5 rounded-full border text-[11px] font-medium flex items-center gap-1.5 whitespace-nowrap transition-all ${
                   showPromptMenu
-                    ? 'bg-emerald-600/20 border-emerald-500/40 text-emerald-300'
-                    : 'bg-[#13181E] border-white/[0.08] text-slate-400 hover:text-slate-200'
+                    ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent-text)]'
+                    : 'bg-white dark:bg-[#13181E] border-slate-200/90 dark:border-white/[0.08] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 apple-card'
                 }`}
               >
                 <BookOpen className="w-3.5 h-3.5" />
@@ -615,10 +615,10 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
                 type="button"
                 onClick={handleTogglePasteAsFile}
                 title="Automatically convert long pasted text into a compact scrollable file attachment"
-                className={`min-h-[32px] px-2.5 rounded-full border text-[11px] font-medium flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                className={`min-h-[32px] px-2.5 rounded-full border text-[11px] font-medium flex items-center gap-1.5 whitespace-nowrap transition-all ${
                   pasteAsFile
-                    ? 'bg-emerald-600/20 border-emerald-500/40 text-emerald-300'
-                    : 'bg-[#13181E] border-white/[0.08] text-slate-400 hover:text-slate-200'
+                    ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent-text)]'
+                    : 'bg-white dark:bg-[#13181E] border-slate-200/90 dark:border-white/[0.08] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 apple-card'
                 }`}
               >
                 <FileText className="w-3.5 h-3.5" />
@@ -632,7 +632,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
                   <button
                     type="button"
                     onClick={handlePackInputAsFile}
-                    className="min-h-[28px] px-2 rounded-lg bg-[#13181E] hover:bg-[#1A2129] border border-emerald-500/30 text-[11px] font-medium text-emerald-300 whitespace-nowrap"
+                    className="min-h-[28px] px-2 rounded-lg bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-[var(--accent-border)] text-[11px] font-medium text-[var(--accent-text)] whitespace-nowrap apple-card"
                   >
                     Make File
                   </button>
@@ -645,12 +645,12 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
           </div>
 
           {/* Input Pill Bar */}
-          <div className="flex items-end gap-1.5 rounded-3xl bg-[#13181E] border border-white/[0.1] p-1.5 focus-within:border-emerald-500/45 transition-colors">
+          <div className="flex items-end gap-1.5 rounded-[26px] bg-white dark:bg-[#13181E] border border-slate-200/90 dark:border-white/[0.1] p-1.5 focus-within:border-[var(--accent-border)] transition-colors apple-card">
             <button
               type="button"
               onClick={onOpenAttachSheet}
               aria-label="Attach photo, Excel, PDF, JSON, or link"
-              className="min-h-[44px] min-w-[44px] rounded-full bg-[#1A2129] hover:bg-[#232D38] text-slate-200 flex items-center justify-center shrink-0 transition-colors"
+              className="min-h-[44px] min-w-[44px] rounded-full bg-slate-100 dark:bg-[#1A2129] hover:bg-slate-200/80 dark:hover:bg-[#232D38] text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0 transition-all active:scale-95"
             >
               <Plus className="w-5 h-5" />
             </button>
@@ -677,7 +677,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
                   : `Message ${getShortModelName(model)}...`
               }
               style={{ height: `${TEXTAREA_MIN_H}px` }}
-              className="flex-1 bg-transparent py-2 px-1 text-[15px] text-slate-100 placeholder:text-slate-500 focus:outline-none resize-none max-h-[116px] overflow-y-auto overscroll-contain leading-snug"
+              className="flex-1 bg-transparent py-2 px-1 text-[15px] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none resize-none max-h-[116px] overflow-y-auto overscroll-contain leading-snug"
             />
 
             <button
@@ -686,8 +686,8 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
               aria-label={isListening ? 'Stop voice input' : 'Voice input'}
               className={`min-h-[44px] min-w-[44px] rounded-full flex items-center justify-center shrink-0 transition-colors ${
                 isListening
-                  ? 'bg-rose-500/20 text-rose-400 border border-rose-500/40'
-                  : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.06]'
+                  ? 'bg-rose-500/15 text-rose-500 dark:text-rose-400 border border-rose-500/40'
+                  : 'text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/[0.06]'
               }`}
             >
               {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
@@ -698,7 +698,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
               onClick={handleSubmit}
               disabled={!isStreaming && !input.trim() && pendingAttachments.length === 0}
               aria-label={isStreaming ? 'Stop generating' : 'Send message'}
-              className="min-h-[44px] min-w-[44px] rounded-full bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-white flex items-center justify-center shrink-0 transition-colors"
+              className="min-h-[44px] min-w-[44px] rounded-full bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 text-white flex items-center justify-center shrink-0 transition-all active:scale-95"
             >
               {isStreaming ? (
                 <Square className="w-4 h-4 fill-current" />

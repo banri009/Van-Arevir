@@ -1,10 +1,11 @@
 import React, { memo, useMemo, useState } from 'react';
 import { Highlight } from 'prism-react-renderer';
-import { Check, Copy, Download, Maximize2, Minimize2, Search, X } from 'lucide-react';
+import { Check, Copy, Download, Eye, EyeOff, KeyRound, Maximize2, Minimize2, Search, X } from 'lucide-react';
 import { SyntaxThemeId } from '../types/chat';
 import { SYNTAX_THEMES } from '../utils/syntaxThemes';
 import { exportJsonSnippet } from '../utils/exportUtils';
 import { validateJsonDetailed } from '../utils/aiClient';
+import { copyTextToClipboard, extractApiKeysFromText } from '../utils/clipboard';
 
 interface ScrollableJsonCardProps {
   title: string;
@@ -28,11 +29,15 @@ export const ScrollableJsonCard: React.FC<ScrollableJsonCardProps> = memo(({
   syntaxTheme,
 }) => {
   const [copied, setCopied] = useState(false);
+  const [copiedKeyVal, setCopiedKeyVal] = useState<string | null>(null);
+  const [revealDetectedKeys, setRevealDetectedKeys] = useState(false);
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
   const [expanded, setExpanded] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [visibleLimit, setVisibleLimit] = useState(CHUNK_SIZE);
+
+  const detectedKeys = useMemo(() => extractApiKeysFromText(content), [content]);
 
   const themeObj = SYNTAX_THEMES[syntaxTheme] || SYNTAX_THEMES.oneDark;
   const isProseText = /^(?:txt|text|md|markdown|log)$/i.test(language);
@@ -79,12 +84,18 @@ export const ScrollableJsonCard: React.FC<ScrollableJsonCardProps> = memo(({
   const hasMoreLines = !matchedEntries && allLines.length > visibleLimit;
 
   const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(content);
+    const ok = await copyTextToClipboard(content);
+    if (ok) {
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
-    } catch {
-      // ignore
+    }
+  };
+
+  const handleCopyDetectedKey = async (keyVal: string) => {
+    const ok = await copyTextToClipboard(keyVal);
+    if (ok) {
+      setCopiedKeyVal(keyVal);
+      setTimeout(() => setCopiedKeyVal((prev) => (prev === keyVal ? null : prev)), 1800);
     }
   };
 
@@ -112,7 +123,7 @@ export const ScrollableJsonCard: React.FC<ScrollableJsonCardProps> = memo(({
           {isPasted && (
             <>
               <span aria-hidden="true">·</span>
-              <span className="text-emerald-400 shrink-0">FILE</span>
+              <span className="text-[var(--accent-solid)] shrink-0">FILE</span>
             </>
           )}
           {pageCount ? (
@@ -149,7 +160,7 @@ export const ScrollableJsonCard: React.FC<ScrollableJsonCardProps> = memo(({
                 title="Search inside file"
                 className={`min-h-[32px] min-w-[32px] px-2 rounded-lg flex items-center justify-center transition-colors ${
                   showSearch
-                    ? 'bg-emerald-600/20 text-emerald-400'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent-solid)]'
                     : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.06]'
                 }`}
               >
@@ -171,7 +182,7 @@ export const ScrollableJsonCard: React.FC<ScrollableJsonCardProps> = memo(({
           <button
             type="button"
             onClick={() => setCollapsed((c) => !c)}
-            className="min-h-[32px] px-2.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-[11px] font-medium text-emerald-300 whitespace-nowrap"
+            className="min-h-[32px] px-2.5 rounded-lg bg-white/[0.07] hover:bg-white/[0.12] text-[11px] font-medium text-slate-200 whitespace-nowrap"
           >
             {collapsed ? 'Open' : 'Hide'}
           </button>
@@ -239,9 +250,56 @@ export const ScrollableJsonCard: React.FC<ScrollableJsonCardProps> = memo(({
         </div>
       )}
 
+      {!collapsed && detectedKeys.length > 0 && (
+        <div className="px-3 py-2 border-b border-emerald-500/20 bg-emerald-500/[0.06] space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium text-emerald-300 flex items-center gap-1.5">
+              <KeyRound className="w-3.5 h-3.5 shrink-0" />
+              <span>Detected API Keys ({detectedKeys.length}) · Tap to copy</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setRevealDetectedKeys((v) => !v)}
+              className="text-[11px] text-slate-300 hover:text-white flex items-center gap-1"
+            >
+              {revealDetectedKeys ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+              <span>{revealDetectedKeys ? 'Hide' : 'Show'}</span>
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+            {detectedKeys.map((item) => {
+              const isCopied = copiedKeyVal === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => void handleCopyDetectedKey(item.key)}
+                  className="px-2.5 py-1 rounded-lg bg-[#0B0E11]/90 hover:bg-[#1A2129] border border-white/[0.1] text-[11px] font-mono text-slate-200 flex items-center gap-1.5 max-w-full"
+                >
+                  <span className="text-emerald-400 font-sans text-[10px] font-semibold shrink-0">
+                    {item.label}
+                  </span>
+                  <span className="truncate select-text">
+                    {revealDetectedKeys ? item.key : item.masked}
+                  </span>
+                  {isCopied ? (
+                    <span className="text-emerald-400 font-sans text-[10px] font-semibold flex items-center gap-0.5 shrink-0">
+                      <Check className="w-3 h-3" />
+                      Copied
+                    </span>
+                  ) : (
+                    <Copy className="w-3 h-3 text-slate-400 shrink-0" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {!collapsed && (
         <div
-          className={`overflow-y-auto overscroll-contain overflow-x-auto px-3 py-2.5 text-[12.5px] leading-relaxed font-mono transition-[max-height] duration-200 ${
+          className={`overflow-y-auto overscroll-contain overflow-x-auto px-3 py-2.5 text-[12.5px] leading-relaxed font-mono select-text transition-[max-height] duration-200 ${
             expanded ? 'max-h-[34rem]' : 'max-h-56'
           }`}
         >
@@ -257,27 +315,30 @@ export const ScrollableJsonCard: React.FC<ScrollableJsonCardProps> = memo(({
             >
               {({ className, style, tokens, getLineProps, getTokenProps }) => (
                 <pre
-                  className={`${className} m-0 bg-transparent! p-0!`}
-                  style={{ ...style, backgroundColor: 'transparent' }}
+                  className={`${className} m-0 bg-transparent! p-0! select-text`}
+                  style={{
+                    ...style,
+                    backgroundColor: 'transparent',
+                    WebkitUserSelect: 'text',
+                    userSelect: 'text',
+                  }}
                 >
                   {tokens.map((line, i) => {
                     const displayLineNum = matchedEntries
                       ? matchedEntries[i]?.lineNum ?? i + 1
                       : i + 1;
                     return (
-                      <div key={i} {...getLineProps({ line })} className="table-row">
-                        <span className="table-cell pr-3 select-none text-right text-slate-600 text-[11px] tabular-nums">
-                          {displayLineNum}
-                        </span>
-                        <span
-                          className={`table-cell ${
-                            isProseText ? 'whitespace-pre-wrap break-words' : 'whitespace-pre'
-                          }`}
-                        >
-                          {line.map((token, key) => (
-                            <span key={key} {...getTokenProps({ token })} />
-                          ))}
-                        </span>
+                      <div
+                        key={i}
+                        {...getLineProps({ line })}
+                        data-line={displayLineNum}
+                        className={`relative pl-9 before:content-[attr(data-line)] before:absolute before:left-0 before:w-7 before:text-right before:text-slate-600 before:text-[11px] before:pointer-events-none ${
+                          isProseText ? 'whitespace-pre-wrap break-words' : 'whitespace-pre'
+                        }`}
+                      >
+                        {line.map((token, key) => (
+                          <span key={key} {...getTokenProps({ token })} />
+                        ))}
                       </div>
                     );
                   })}
@@ -302,7 +363,7 @@ export const ScrollableJsonCard: React.FC<ScrollableJsonCardProps> = memo(({
               <button
                 type="button"
                 onClick={() => setVisibleLimit(allLines.length)}
-                className="px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-[11px] text-emerald-300"
+                className="px-2.5 py-1 rounded-lg bg-white/[0.1] hover:bg-white/[0.16] text-[11px] text-slate-100"
               >
                 Show all
               </button>

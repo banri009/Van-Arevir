@@ -228,6 +228,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showThinkingByDefault: false,
   hideThinkingCompletely: false,
   syntaxTheme: 'oneDark',
+  themeMode: 'dark',
+  accentColor: 'emerald',
   systemPrompt: DEFAULT_PROMPT_PRESETS[0].systemPrompt,
   globalMemory: '',
   promptPresets: DEFAULT_PROMPT_PRESETS,
@@ -278,9 +280,18 @@ export function loadSettings(): AppSettings {
       localStorage.setItem(ALWAYS_WEB_SEARCH_MIGRATION_KEY, '1');
     }
 
+    const themeMode = parsed.themeMode === 'light' ? 'light' : 'dark';
+    const validAccents = new Set(['emerald', 'blue', 'indigo', 'rose', 'amber', 'graphite']);
+    const accentColor =
+      parsed.accentColor && validAccents.has(parsed.accentColor)
+        ? parsed.accentColor
+        : 'emerald';
+
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
+      themeMode,
+      accentColor,
       webSearchEnabled,
       profiles,
       activeProfileId,

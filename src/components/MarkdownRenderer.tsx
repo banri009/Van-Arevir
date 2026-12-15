@@ -5,6 +5,7 @@ import { Highlight } from 'prism-react-renderer';
 import { Check, Copy, Download, ExternalLink, Maximize2, Minimize2 } from 'lucide-react';
 import { SyntaxThemeId } from '../types/chat';
 import { SYNTAX_THEMES } from '../utils/syntaxThemes';
+import { copyTextToClipboard } from '../utils/clipboard';
 
 interface MarkdownRendererProps {
   content: string;
@@ -129,12 +130,10 @@ const CodeBlock: React.FC<{
   }, [code]);
 
   const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(code);
+    const ok = await copyTextToClipboard(code);
+    if (ok) {
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
-    } catch {
-      // ignore
     }
   };
 
@@ -222,26 +221,31 @@ const CodeBlock: React.FC<{
       </div>
 
       <div
-        className={`overflow-x-auto overflow-y-auto px-3.5 py-3 text-[13px] leading-relaxed font-mono ${
+        className={`overflow-x-auto overflow-y-auto px-3.5 py-3 text-[13px] leading-relaxed font-mono select-text ${
           expanded ? 'max-h-[36rem]' : 'max-h-72'
         }`}
       >
         <Highlight theme={themeObj.theme} code={code} language={language}>
           {({ className, style, tokens, getLineProps, getTokenProps }) => (
             <pre
-              className={`${className} m-0 bg-transparent! p-0!`}
-              style={{ ...style, backgroundColor: 'transparent' }}
+              className={`${className} m-0 bg-transparent! p-0! select-text`}
+              style={{
+                ...style,
+                backgroundColor: 'transparent',
+                WebkitUserSelect: 'text',
+                userSelect: 'text',
+              }}
             >
               {tokens.map((line, i) => (
-                <div key={i} {...getLineProps({ line })} className="table-row">
-                  <span className="table-cell pr-3.5 select-none text-right text-slate-600 text-[11px] tabular-nums">
-                    {i + 1}
-                  </span>
-                  <span className="table-cell whitespace-pre">
-                    {line.map((token, key) => (
-                      <span key={key} {...getTokenProps({ token })} />
-                    ))}
-                  </span>
+                <div
+                  key={i}
+                  {...getLineProps({ line })}
+                  data-line={i + 1}
+                  className="relative pl-9 whitespace-pre before:content-[attr(data-line)] before:absolute before:left-0 before:w-7 before:text-right before:text-slate-600 before:text-[11px] before:pointer-events-none"
+                >
+                  {line.map((token, key) => (
+                    <span key={key} {...getTokenProps({ token })} />
+                  ))}
                 </div>
               ))}
             </pre>
@@ -275,30 +279,30 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = memo(({
   const components = useMemo<Components>(
     () => ({
           h1: ({ children }) => (
-            <h1 className="font-display text-xl font-semibold text-white mt-4 mb-2 first:mt-0">
+            <h1 className="font-display text-xl font-semibold text-slate-900 dark:text-white mt-4 mb-2 first:mt-0">
               {children}
             </h1>
           ),
           h2: ({ children }) => (
-            <h2 className="font-display text-lg font-semibold text-white mt-4 mb-2 first:mt-0">
+            <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white mt-4 mb-2 first:mt-0">
               {children}
             </h2>
           ),
           h3: ({ children }) => (
-            <h3 className="font-display text-base font-semibold text-slate-100 mt-3 mb-1.5 first:mt-0">
+            <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100 mt-3 mb-1.5 first:mt-0">
               {children}
             </h3>
           ),
-          p: ({ children }) => <p className="mb-3 last:mb-0 text-slate-100/95">{children}</p>,
+          p: ({ children }) => <p className="mb-3 last:mb-0 text-slate-800 dark:text-slate-100/95">{children}</p>,
           ul: ({ children }) => (
-            <ul className="list-disc pl-5 mb-3 space-y-1.5 text-slate-100/95">{children}</ul>
+            <ul className="list-disc pl-5 mb-3 space-y-1.5 text-slate-800 dark:text-slate-100/95">{children}</ul>
           ),
           ol: ({ children }) => (
-            <ol className="list-decimal pl-5 mb-3 space-y-1.5 text-slate-100/95">{children}</ol>
+            <ol className="list-decimal pl-5 mb-3 space-y-1.5 text-slate-800 dark:text-slate-100/95">{children}</ol>
           ),
           li: ({ children }) => <li className="leading-relaxed">{children}</li>,
           blockquote: ({ children }) => (
-            <blockquote className="my-3 rounded-xl bg-[#13181E] border border-white/[0.08] px-4 py-3 text-slate-300 text-sm">
+            <blockquote className="my-3 rounded-xl bg-white dark:bg-[#13181E] border border-slate-200 dark:border-white/[0.08] px-4 py-3 text-slate-700 dark:text-slate-300 text-sm apple-card">
               {children}
             </blockquote>
           ),
@@ -307,13 +311,13 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = memo(({
               href && (href.startsWith('http://') || href.startsWith('https://'))
                 ? href
                 : undefined;
-            if (!safeHref) return <span className="text-emerald-400">{children}</span>;
+            if (!safeHref) return <span className="text-[var(--accent-text)]">{children}</span>;
             return (
               <a
                 href={safeHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-emerald-400 hover:text-emerald-300 underline underline-offset-2"
+                className="inline-flex items-center gap-1 text-[var(--accent-text)] hover:opacity-80 underline underline-offset-2"
               >
                 <span>{children}</span>
                 <ExternalLink className="w-3 h-3 inline shrink-0" />
@@ -330,7 +334,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = memo(({
                 : undefined;
             if (!safeSrc) return null;
             return (
-              <span className="block my-3 overflow-hidden rounded-2xl border border-white/[0.1] bg-[#13181E] max-w-md">
+              <span className="block my-3 overflow-hidden rounded-2xl border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#13181E] max-w-md apple-card">
                 <img
                   src={safeSrc}
                   alt={alt || 'Internet picture'}
@@ -341,7 +345,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = memo(({
                   }}
                 />
                 {alt && (
-                  <span className="block px-3 py-1.5 text-xs text-slate-400 border-t border-white/[0.06] truncate">
+                  <span className="block px-3 py-1.5 text-xs text-slate-500 dark:text-slate-400 border-t border-slate-200/80 dark:border-white/[0.06] truncate">
                     {alt}
                   </span>
                 )}
@@ -349,26 +353,26 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = memo(({
             );
           },
           table: ({ children }) => (
-            <div className="my-3 overflow-x-auto rounded-xl border border-white/[0.08] bg-[#13181E]">
+            <div className="my-3 overflow-x-auto rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#13181E] apple-card">
               <table className="w-full text-left text-sm border-collapse">{children}</table>
             </div>
           ),
           thead: ({ children }) => (
-            <thead className="bg-white/[0.04] text-slate-200 border-b border-white/[0.08]">
+            <thead className="bg-slate-50 dark:bg-white/[0.04] text-slate-900 dark:text-slate-200 border-b border-slate-200 dark:border-white/[0.08]">
               {children}
             </thead>
           ),
           th: ({ children }) => (
-            <th className="px-3.5 py-2.5 font-semibold text-xs text-slate-200 whitespace-nowrap">
+            <th className="px-3.5 py-2.5 font-semibold text-xs text-slate-900 dark:text-slate-200 whitespace-nowrap">
               {children}
             </th>
           ),
           td: ({ children }) => (
-            <td className="px-3.5 py-2.5 text-slate-300 border-t border-white/[0.06] tabular-nums">
+            <td className="px-3.5 py-2.5 text-slate-700 dark:text-slate-300 border-t border-slate-200/75 dark:border-white/[0.06] tabular-nums">
               {children}
             </td>
           ),
-          hr: () => <hr className="my-4 border-white/[0.08]" />,
+          hr: () => <hr className="my-4 border-slate-200 dark:border-white/[0.08]" />,
           code: ({ className, children, ...props }) => {
             const match = /language-(\w+)/.exec(className || '');
             const rawText = String(children).replace(/\n$/, '');
@@ -377,7 +381,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = memo(({
             if (!isBlock) {
               return (
                 <code
-                  className="px-1.5 py-0.5 rounded-md bg-white/[0.08] border border-white/[0.08] text-emerald-300 font-mono text-[13px]"
+                  className="px-1.5 py-0.5 rounded-md bg-slate-200/70 dark:bg-white/[0.08] border border-slate-300/80 dark:border-white/[0.08] text-[var(--accent-text)] font-mono text-[13px]"
                   {...props}
                 >
                   {children}
@@ -404,7 +408,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = memo(({
 
   if (isStreaming) {
     return (
-      <div className="prose-dark text-[15px] leading-[1.65] text-slate-100 break-words space-y-3">
+      <div className="text-[15px] leading-[1.65] text-slate-800 dark:text-slate-100 break-words space-y-3">
         {settled.map((block, idx) => (
           <MarkdownBlock key={idx} content={block} components={components} />
         ))}
@@ -418,7 +422,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = memo(({
   }
 
   return (
-    <div className="prose-dark text-[15px] leading-[1.65] text-slate-100 break-words">
+    <div className="text-[15px] leading-[1.65] text-slate-800 dark:text-slate-100 break-words">
       <MarkdownBlock content={displayContent} components={components} />
     </div>
   );

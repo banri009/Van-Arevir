@@ -17,6 +17,16 @@ export type SyntaxThemeId =
   | 'githubDark'
   | 'monokai';
 
+export type ThemeMode = 'dark' | 'light';
+
+export type AccentColorId =
+  | 'emerald'
+  | 'blue'
+  | 'indigo'
+  | 'rose'
+  | 'amber'
+  | 'graphite';
+
 export interface ApiProfile {
   id: string;
   name: string;
@@ -56,6 +66,7 @@ export interface ModelOption {
   contextLabel?: string;
   providerHint?: ProviderPresetId;
   isScanned?: boolean;
+  isFree?: boolean;
 }
 
 export interface AppSettings {
@@ -72,6 +83,8 @@ export interface AppSettings {
   showThinkingByDefault: boolean;
   hideThinkingCompletely: boolean;
   syntaxTheme: SyntaxThemeId;
+  themeMode: ThemeMode;
+  accentColor: AccentColorId;
   systemPrompt: string;
   globalMemory: string;
   promptPresets: PromptPreset[];
