@@ -30,6 +30,7 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  Wand2,
   Wrench,
 } from 'lucide-react';
 import { AppSettings, ChatMessage } from '../types/chat';
@@ -53,6 +54,7 @@ import {
   buildApkSignGithubFiles,
   buildCapacitorRebuildGithubFiles,
   createGithubRepo,
+  GithubAndroidBuildTweaks,
   GithubRepoFile,
   GithubRepoSummary,
   GithubUser,
@@ -123,6 +125,21 @@ function guessPrismLanguage(path: string): string {
   return 'javascript';
 }
 
+function isHugeOrMinifiedText(text: string): boolean {
+  if (!text) return false;
+  if (text.length > 35000) return true;
+  let lineStart = 0;
+  let lineChecks = 0;
+  for (let i = 0; i <= text.length && lineChecks < 25; i++) {
+    if (i === text.length || text.charCodeAt(i) === 10) {
+      if (i - lineStart > 2000) return true;
+      lineStart = i + 1;
+      lineChecks++;
+    }
+  }
+  return false;
+}
+
 export const ApkStudioTab: React.FC<ApkStudioTabProps> = ({
   settings,
   pendingFile,
@@ -161,6 +178,7 @@ export const ApkStudioTab: React.FC<ApkStudioTabProps> = ({
   const [entryImageDims, setEntryImageDims] = useState<{ width: number; height: number } | null>(null);
   const [entryWarning, setEntryWarning] = useState('');
   const [entryIsDecodedBinaryXml, setEntryIsDecodedBinaryXml] = useState(false);
+  const [forceLargeTextEdit, setForceLargeTextEdit] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // Live WebView preview
@@ -175,12 +193,20 @@ export const ApkStudioTab: React.FC<ApkStudioTabProps> = ({
   const [aiTweakNote, setAiTweakNote] = useState('');
   const [lastTweakPrompt, setLastTweakPrompt] = useState('');
 
-  // AI Full APK Audit
+  // AI Full APK Audit & One-Click Improvements
   const [auditPrompt, setAuditPrompt] = useState(QUICK_AUDIT_PROMPTS[0].prompt);
   const [auditLoading, setAuditLoading] = useState(false);
   const [auditResult, setAuditResult] = useState('');
   const [auditError, setAuditError] = useState('');
   const [lastAuditPrompt, setLastAuditPrompt] = useState('');
+  const [applyingImprovements, setApplyingImprovements] = useState(false);
+  const [applyImprovementsError, setApplyImprovementsError] = useState('');
+  const [appliedAndroidTweaks, setAppliedAndroidTweaks] = useState<GithubAndroidBuildTweaks | null>(
+    null
+  );
+  const [appliedImprovementsList, setAppliedImprovementsList] = useState<
+    Array<{ label: string; target?: string; type: 'file' | 'android' }>
+  >([]);
 
   // Repack / export state
   const [stripOldSignature, setStripOldSignature] = useState(true);
@@ -230,6 +256,10 @@ export const ApkStudioTab: React.FC<ApkStudioTabProps> = ({
     setExportBanner('');
     setAuditResult('');
     setAuditError('');
+    setApplyImprovementsError('');
+    setAppliedAndroidTweaks(null);
+    setAppliedImprovementsList([]);
+    setForceLargeTextEdit(false);
     setAiTweakError('');
     setAiTweakNote('');
     setGhError('');
@@ -356,6 +386,7 @@ export const ApkStudioTab: React.FC<ApkStudioTabProps> = ({
     let cancelled = false;
     setEntryLoading(true);
     setEntryWarning('');
+    setForceLargeTextEdit(false);
     setAiTweakError('');
     setAiTweakNote('');
 
@@ -727,6 +758,207 @@ ${instruction}`,
     }
   };
 
+  const handleApplyAllAiImprovements = async () => {
+    if (!bundle || applyingImprovements) return;
+    if (!settings.apiKey.trim() && !settings.baseUrl.includes('localhost')) {
+      setApplyImprovementsError('Add your API key in Settings before applying AI improvements.');
+      return;
+    }
+
+    setApplyingImprovements(true);
+    setApplyImprovementsError('');
+
+    try {
+      // Collect editable small/medium config & HTML shell files (never huge compiled JS blobs)
+      const candidatePaths = new Set<string>();
+      if (bundle.webIndexPath) candidatePaths.add(bundle.webIndexPath);
+      if (bundle.capacitorConfigPath) candidatePaths.add(bundle.capacitorConfigPath);
+      for (const e of allEntries) {
+        if (candidatePaths.size >= 5) break;
+        if (
+          e.isTextEditable &&
+          e.uncompressedSize <= 30000 &&
+          /\.(html?|json|css|properties|xml)$/i.test(e.path) &&
+          !e.path.startsWith('META-INF/')
+        ) {
+          candidatePaths.add(e.path);
+        }
+      }
+
+      const fileSnapshots: string[] = [];
+      for (const path of candidatePaths) {
+        const entry = allEntries.find((e) => e.path === path);
+        if (!entry) continue;
+        const content =
+          editedTextFiles[path] !== undefined
+            ? editedTextFiles[path]
+            : await bundle.zip.file(path)?.async('string');
+        if (content && content.length <= 28000) {
+          fileSnapshots.push(`--- FILE: ${path} ---\n${content}`);
+        }
+      }
+
+      const systemMsg: ChatMessage = {
+        id: 'apk-sys-apply-all',
+        role: 'system',
+        timestamp: Date.now(),
+        content: `You are an automated Android & Capacitor/WebView APK patch generator.
+Apply every practical, safe improvement recommended for this APK.
+Return ONLY a single valid JSON object (no markdown commentary outside JSON) with this exact shape:
+{
+  "summaryNotes": ["Short bullet explaining each applied improvement"],
+  "androidTweaks": {
+    "targetSdkVersion": 35,
+    "minSdkVersion": 24,
+    "allowBackup": false,
+    "usesCleartextTraffic": false,
+    "debuggable": false,
+    "permissionsToRemove": []
+  },
+  "fileUpdates": [
+    {
+      "path": "exact existing path from snapshots",
+      "content": "complete updated valid file content",
+      "reason": "what was improved"
+    }
+  ]
+}
+Rules:
+1. Only include files from the provided snapshots in "fileUpdates". Preserve all script/link module references and app functionality—improve viewport/safe-area/theme/CSP meta tags or Capacitor security config cleanly.
+2. Omit any field in "androidTweaks" you don't want changed. Never break required INTERNET permission.
+3. Ensure "content" is complete, valid HTML or JSON.`,
+      };
+
+      const userMsg: ChatMessage = {
+        id: 'apk-usr-apply-all',
+        role: 'user',
+        timestamp: Date.now(),
+        content: `APK Summary:\n${bundle.summaryText}\n\n${
+          auditResult ? `AI Audit Recommendations to Apply:\n${auditResult.slice(0, 6000)}\n\n` : ''
+        }Editable APK Files:\n${fileSnapshots.join('\n\n') || '(No small text files; return androidTweaks only)'}`,
+      };
+
+      const res = await sendChatRequest([systemMsg, userMsg], settings, {
+        onUpdate: () => {},
+      });
+
+      const raw = res.content.trim();
+      const fenceMatch = raw.match(/```(?:json)?\s*\n([\s\S]*?)```/i);
+      const jsonCandidate = (fenceMatch ? fenceMatch[1] : raw).trim();
+      const firstBrace = jsonCandidate.indexOf('{');
+      const lastBrace = jsonCandidate.lastIndexOf('}');
+      if (firstBrace === -1 || lastBrace <= firstBrace) {
+        throw new Error('AI did not return a valid JSON patch plan. Try tapping Apply again.');
+      }
+
+      const parsed = JSON.parse(jsonCandidate.slice(firstBrace, lastBrace + 1)) as {
+        summaryNotes?: unknown[];
+        androidTweaks?: GithubAndroidBuildTweaks;
+        fileUpdates?: Array<{ path?: string; content?: string; reason?: string }>;
+      };
+
+      const nextTextMap: Record<string, string> = { ...editedTextFiles };
+      const appliedItems: Array<{ label: string; target?: string; type: 'file' | 'android' }> = [];
+
+      if (Array.isArray(parsed.fileUpdates)) {
+        for (const upd of parsed.fileUpdates) {
+          if (!upd?.path || typeof upd.content !== 'string' || !upd.content.trim()) continue;
+          const safePath = sanitizeZipPath(upd.path);
+          if (!safePath) continue;
+          const matchingEntry = allEntries.find((e) => e.path === safePath && e.isTextEditable);
+          if (!matchingEntry) continue;
+          nextTextMap[safePath] = upd.content;
+          appliedItems.push({
+            type: 'file',
+            target: safePath,
+            label: upd.reason ? `${safePath}: ${upd.reason}` : `Updated ${safePath}`,
+          });
+        }
+      }
+
+      const cleanTweaks: GithubAndroidBuildTweaks = {};
+      if (parsed.androidTweaks && typeof parsed.androidTweaks === 'object') {
+        const t = parsed.androidTweaks;
+        if (typeof t.targetSdkVersion === 'number' && t.targetSdkVersion >= 26 && t.targetSdkVersion <= 37) {
+          cleanTweaks.targetSdkVersion = Math.round(t.targetSdkVersion);
+          appliedItems.push({ type: 'android', label: `targetSdkVersion → ${cleanTweaks.targetSdkVersion}` });
+        }
+        if (typeof t.minSdkVersion === 'number' && t.minSdkVersion >= 21 && t.minSdkVersion <= 35) {
+          cleanTweaks.minSdkVersion = Math.round(t.minSdkVersion);
+          appliedItems.push({ type: 'android', label: `minSdkVersion → ${cleanTweaks.minSdkVersion}` });
+        }
+        if (typeof t.allowBackup === 'boolean') {
+          cleanTweaks.allowBackup = t.allowBackup;
+          appliedItems.push({ type: 'android', label: `android:allowBackup="${t.allowBackup}"` });
+        }
+        if (typeof t.usesCleartextTraffic === 'boolean') {
+          cleanTweaks.usesCleartextTraffic = t.usesCleartextTraffic;
+          appliedItems.push({
+            type: 'android',
+            label: `android:usesCleartextTraffic="${t.usesCleartextTraffic}"`,
+          });
+        }
+        if (typeof t.debuggable === 'boolean') {
+          cleanTweaks.debuggable = t.debuggable;
+          appliedItems.push({ type: 'android', label: `android:debuggable="${t.debuggable}"` });
+        }
+        if (Array.isArray(t.permissionsToRemove) && t.permissionsToRemove.length > 0) {
+          cleanTweaks.permissionsToRemove = t.permissionsToRemove.filter(
+            (p): p is string => typeof p === 'string' && p.trim().length > 0
+          );
+          if (cleanTweaks.permissionsToRemove.length > 0) {
+            appliedItems.push({
+              type: 'android',
+              label: `Pruned ${cleanTweaks.permissionsToRemove.length} unneeded permission(s)`,
+            });
+          }
+        }
+      }
+
+      if (Array.isArray(parsed.summaryNotes)) {
+        cleanTweaks.summaryNotes = parsed.summaryNotes
+          .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+          .slice(0, 12);
+      }
+
+      setEditedTextFiles(nextTextMap);
+      setAppliedAndroidTweaks(cleanTweaks);
+      setAppliedImprovementsList(appliedItems);
+
+      if (selectedEntry && nextTextMap[selectedEntry.path] !== undefined) {
+        await refreshEntryFromState(selectedEntry.path, nextTextMap);
+      }
+
+      if (bundle.webRootDir) {
+        setGhBuildMode('capacitor');
+      }
+      setGhCommitMsg('Apply AI APK security, SDK & web improvements');
+      setExportBanner(
+        `Applied ${appliedItems.length || cleanTweaks.summaryNotes?.length || 1} AI improvement(s). Ready to push directly to GitHub Actions!`
+      );
+    } catch (err) {
+      setApplyImprovementsError(
+        err instanceof Error ? err.message : 'Failed to apply AI improvements.'
+      );
+    } finally {
+      setApplyingImprovements(false);
+    }
+  };
+
+  const handleOpenGithubWithImprovements = (autoPushIfReady = false) => {
+    if (!bundle) return;
+    if (bundle.webRootDir) {
+      setGhBuildMode('capacitor');
+    }
+    setSubView('github');
+    setMobilePane('workspace');
+    if (autoPushIfReady) {
+      setTimeout(() => {
+        void handlePushApkToGithub();
+      }, 80);
+    }
+  };
+
   const handleConnectGithub = async () => {
     const clean = ghTokenInput.trim();
     if (!clean) {
@@ -792,18 +1024,39 @@ ${instruction}`,
       let branch = 'main';
 
       if (ghRepoMode === 'new') {
-        const created = await createGithubRepo(
-          token,
-          ghNewRepoName || 'tweaked-android-apk',
-          ghNewRepoPrivate,
-          `${bundle.manifest.appLabel || bundle.fileName} — APK Studio build`
-        );
-        targetOwner = created.owner;
-        targetRepo = created.name;
-        branch = created.defaultBranch || 'main';
-        setGhRepos((prev) => [created, ...prev.filter((r) => r.fullName !== created.fullName)]);
-        setGhSelectedRepoFull(created.fullName);
-        setGhRepoMode('existing');
+        const desiredName = (ghNewRepoName || 'tweaked-android-apk').trim();
+        try {
+          const created = await createGithubRepo(
+            token,
+            desiredName,
+            ghNewRepoPrivate,
+            `${bundle.manifest.appLabel || bundle.fileName} — APK Studio build`
+          );
+          targetOwner = created.owner;
+          targetRepo = created.name;
+          branch = created.defaultBranch || 'main';
+          setGhRepos((prev) => [created, ...prev.filter((r) => r.fullName !== created.fullName)]);
+          setGhSelectedRepoFull(created.fullName);
+          setGhRepoMode('existing');
+        } catch (createErr) {
+          const msg = createErr instanceof Error ? createErr.message : '';
+          if (msg.includes('422') || /already exists/i.test(msg)) {
+            const user = ghUser || (await verifyGithubToken(token));
+            const repos = ghRepos.length > 0 ? ghRepos : await listGithubRepos(token);
+            setGhUser(user);
+            setGhRepos(repos);
+            const matched = repos.find(
+              (r) => r.name.toLowerCase() === desiredName.toLowerCase()
+            );
+            targetOwner = matched?.owner || user.login;
+            targetRepo = matched?.name || desiredName;
+            branch = matched?.defaultBranch || 'main';
+            setGhSelectedRepoFull(`${targetOwner}/${targetRepo}`);
+            setGhRepoMode('existing');
+          } else {
+            throw createErr;
+          }
+        }
       } else {
         const found = ghRepos.find((r) => r.fullName === ghSelectedRepoFull);
         if (!found) {
@@ -896,6 +1149,7 @@ ${instruction}`,
           appId: bundle.manifest.packageName || 'com.arevirvan.app',
           webFiles,
           iconPngBase64,
+          androidTweaks: appliedAndroidTweaks,
         });
       }
 
@@ -1862,15 +2116,41 @@ ${instruction}`,
                         </div>
                       </div>
                     ) : selectedEntry.isTextEditable ? (
-                      <div className="rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/90 dark:border-white/[0.08] overflow-hidden">
-                        <textarea
-                          value={entryText}
-                          onChange={(e) => handleTextEditChange(e.target.value)}
-                          spellCheck={false}
-                          rows={22}
-                          className="w-full p-4 bg-white dark:bg-[#0B0E11] text-xs font-mono leading-relaxed text-slate-900 dark:text-slate-100 focus:outline-none resize-y"
-                        />
-                      </div>
+                      entryText.length > 90000 && !forceLargeTextEdit ? (
+                        <div className="rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/90 dark:border-white/[0.08] p-4 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <div className="text-xs font-semibold text-slate-900 dark:text-white">
+                                Large / Minified File ({formatBytes(entryText.length)})
+                              </div>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                Showing safe excerpt so mobile editing stays fast and responsive.
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setForceLargeTextEdit(true)}
+                              className="min-h-[32px] px-3 rounded-lg bg-slate-100 dark:bg-[#1A2129] text-xs font-medium text-slate-700 dark:text-slate-200"
+                            >
+                              Force Open Editor
+                            </button>
+                          </div>
+                          <pre className="max-h-72 overflow-auto rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200/80 dark:border-white/[0.06] p-3 text-[11px] font-mono text-slate-700 dark:text-slate-300 whitespace-pre-wrap break-all">
+                            {entryText.slice(0, 6000)}
+                            {entryText.length > 6000 ? '\n\n… (truncated preview — use Copy or Export)' : ''}
+                          </pre>
+                        </div>
+                      ) : (
+                        <div className="rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/90 dark:border-white/[0.08] overflow-hidden">
+                          <textarea
+                            value={entryText}
+                            onChange={(e) => handleTextEditChange(e.target.value)}
+                            spellCheck={false}
+                            rows={22}
+                            className="w-full p-4 bg-white dark:bg-[#0B0E11] text-xs font-mono leading-relaxed text-slate-900 dark:text-slate-100 focus:outline-none resize-y"
+                          />
+                        </div>
+                      )
                     ) : entryText ? (
                       <div className="rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/90 dark:border-white/[0.08] overflow-hidden">
                         {entryWarning && (
@@ -1879,29 +2159,36 @@ ${instruction}`,
                           </div>
                         )}
                         <div className="max-h-[560px] overflow-auto text-xs">
-                          <Highlight
-                            theme={syntaxTheme.theme}
-                            code={entryText}
-                            language={guessPrismLanguage(selectedEntry.path)}
-                          >
-                            {({ className, style, tokens, getLineProps, getTokenProps }) => (
-                              <pre
-                                className={`${className} p-4 m-0 overflow-x-auto font-mono leading-relaxed`}
-                                style={style}
-                              >
-                                {tokens.map((line, i) => (
-                                  <div key={i} {...getLineProps({ line })}>
-                                    <span className="inline-block w-8 select-none text-slate-500/60 text-right mr-3 tabular-nums">
-                                      {i + 1}
-                                    </span>
-                                    {line.map((token, key) => (
-                                      <span key={key} {...getTokenProps({ token })} />
-                                    ))}
-                                  </div>
-                                ))}
-                              </pre>
-                            )}
-                          </Highlight>
+                          {isHugeOrMinifiedText(entryText) ? (
+                            <pre className="p-4 m-0 font-mono text-[11px] leading-relaxed text-slate-800 dark:text-slate-200 whitespace-pre-wrap break-all">
+                              {entryText.slice(0, 25000)}
+                              {entryText.length > 25000 ? '\n\n… (truncated large file for performance)' : ''}
+                            </pre>
+                          ) : (
+                            <Highlight
+                              theme={syntaxTheme.theme}
+                              code={entryText}
+                              language={guessPrismLanguage(selectedEntry.path)}
+                            >
+                              {({ className, style, tokens, getLineProps, getTokenProps }) => (
+                                <pre
+                                  className={`${className} p-4 m-0 overflow-x-auto font-mono leading-relaxed`}
+                                  style={style}
+                                >
+                                  {tokens.map((line, i) => (
+                                    <div key={i} {...getLineProps({ line })}>
+                                      <span className="inline-block w-8 select-none text-slate-500/60 text-right mr-3 tabular-nums">
+                                        {i + 1}
+                                      </span>
+                                      {line.map((token, key) => (
+                                        <span key={key} {...getTokenProps({ token })} />
+                                      ))}
+                                    </div>
+                                  ))}
+                                </pre>
+                              )}
+                            </Highlight>
+                          )}
                         </div>
                       </div>
                     ) : (
@@ -2205,6 +2492,17 @@ ${instruction}`,
                     />
                   </div>
 
+                  {appliedAndroidTweaks && ghBuildMode === 'capacitor' && (
+                    <div className="rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-border)] px-3.5 py-2.5 text-xs text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                      <ShieldCheck className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
+                      <span>
+                        AI Android &amp; Manifest improvements queued — GitHub Actions will patch{' '}
+                        <span className="font-mono">variables.gradle</span> &amp;{' '}
+                        <span className="font-mono">AndroidManifest.xml</span> automatically during build.
+                      </span>
+                    </div>
+                  )}
+
                   <button
                     type="button"
                     onClick={() => void handlePushApkToGithub()}
@@ -2402,16 +2700,31 @@ ${instruction}`,
                 )}
 
                 {auditResult && (
-                  <div className="rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/90 dark:border-white/[0.08] p-5 space-y-3">
-                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/80 dark:border-white/[0.06]">
+                  <div className="rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/90 dark:border-white/[0.08] p-5 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200/80 dark:border-white/[0.06]">
                       <span className="text-xs font-semibold text-slate-900 dark:text-white">
                         AI Recommendations
                       </span>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void handleApplyAllAiImprovements()}
+                          disabled={applyingImprovements}
+                          className="min-h-[34px] px-3.5 rounded-xl bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-[var(--accent-on-solid)] text-xs font-semibold flex items-center gap-1.5"
+                        >
+                          {applyingImprovements ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Wand2 className="w-3.5 h-3.5" />
+                          )}
+                          <span>
+                            {applyingImprovements ? 'Applying Fixes...' : 'Apply All AI Improvements'}
+                          </span>
+                        </button>
                         <button
                           type="button"
                           onClick={() => handleCopy('audit-result', auditResult)}
-                          className="min-h-[32px] px-2.5 rounded-lg bg-slate-100 dark:bg-[#1A2129] text-xs font-medium flex items-center gap-1"
+                          className="min-h-[34px] px-2.5 rounded-lg bg-slate-100 dark:bg-[#1A2129] text-xs font-medium flex items-center gap-1"
                         >
                           {copiedId === 'audit-result' ? (
                             <Check className="w-3.5 h-3.5 text-emerald-500" />
@@ -2424,13 +2737,72 @@ ${instruction}`,
                           type="button"
                           onClick={() => handleRunAiAudit(lastAuditPrompt || auditPrompt)}
                           disabled={auditLoading}
-                          className="min-h-[32px] px-2.5 rounded-lg bg-slate-100 dark:bg-[#1A2129] text-xs font-medium flex items-center gap-1"
+                          className="min-h-[34px] px-2.5 rounded-lg bg-slate-100 dark:bg-[#1A2129] text-xs font-medium flex items-center gap-1"
                         >
                           <RefreshCw className="w-3.5 h-3.5" />
                           <span>Regenerate</span>
                         </button>
                       </div>
                     </div>
+
+                    {applyImprovementsError && (
+                      <div className="rounded-xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 px-3 py-2.5 text-xs text-rose-700 dark:text-rose-200 flex items-center gap-2">
+                        <AlertCircle className="w-4 h-4 shrink-0" />
+                        <span>{applyImprovementsError}</span>
+                      </div>
+                    )}
+
+                    {(appliedImprovementsList.length > 0 || appliedAndroidTweaks) && (
+                      <div className="rounded-2xl bg-[var(--accent-soft)] border border-[var(--accent-border)] p-4 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="text-xs font-semibold text-[var(--accent-text)] flex items-center gap-1.5">
+                            <ShieldCheck className="w-4 h-4" />
+                            <span>Improvements Applied &amp; Queued for GitHub Actions</span>
+                          </div>
+                        </div>
+
+                        {appliedImprovementsList.length > 0 && (
+                          <ul className="space-y-1 text-xs text-slate-800 dark:text-slate-100">
+                            {appliedImprovementsList.map((item, idx) => (
+                              <li key={idx} className="flex items-start gap-2">
+                                <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
+                                <span className="font-mono text-[11px] break-all">{item.label}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleOpenGithubWithImprovements(
+                                Boolean((ghTokenInput.trim() || settings.githubToken) && (ghRepoMode === 'new' || ghSelectedRepoFull))
+                              )
+                            }
+                            disabled={ghPushing}
+                            className="min-h-[38px] px-4 rounded-xl bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] text-[var(--accent-on-solid)] text-xs font-semibold flex items-center gap-1.5"
+                          >
+                            <Github className="w-4 h-4" />
+                            <span>
+                              {(ghTokenInput.trim() || settings.githubToken) &&
+                              (ghRepoMode === 'new' || ghSelectedRepoFull)
+                                ? 'Send Directly to GitHub Actions'
+                                : 'Configure & Build on GitHub APK'}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenGithubWithImprovements(false)}
+                            className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-[#13181E] border border-slate-200 dark:border-white/[0.1] text-xs font-medium text-slate-800 dark:text-slate-100 flex items-center gap-1.5"
+                          >
+                            <GitBranch className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+                            <span>Review in GitHub Tab</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
                     <MarkdownRenderer content={auditResult} syntaxTheme={settings.syntaxTheme} />
                   </div>
                 )}

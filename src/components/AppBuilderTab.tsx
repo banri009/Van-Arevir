@@ -184,20 +184,74 @@ ${bodyContent}
   return null;
 }
 
+function inspectCodeSize(code: string): {
+  bytes: number;
+  lineCount: number;
+  isLargeOrMinified: boolean;
+} {
+  if (!code) return { bytes: 0, lineCount: 0, isLargeOrMinified: false };
+  const bytes = code.length;
+  let lineCount = 1;
+  let lineStart = 0;
+  let hasLongLine = false;
+  for (let i = 0; i < code.length; i++) {
+    if (code.charCodeAt(i) === 10) {
+      if (i - lineStart > 2000) {
+        hasLongLine = true;
+      }
+      lineStart = i + 1;
+      lineCount++;
+    }
+  }
+  if (code.length - lineStart > 2000) {
+    hasLongLine = true;
+  }
+  return {
+    bytes,
+    lineCount,
+    isLargeOrMinified: bytes > 35000 || lineCount > 1200 || hasLongLine,
+  };
+}
+
+function isMinifiedJsBlock(body: string): boolean {
+  if (body.length > 30000) return true;
+  let lineStart = 0;
+  for (let i = 0; i < body.length; i++) {
+    if (body.charCodeAt(i) === 10) {
+      if (i - lineStart > 1800) return true;
+      lineStart = i + 1;
+    }
+  }
+  return body.length - lineStart > 1800;
+}
+
+function injectEnhancementIntoBundle(baseHtml: string, aiSnippet: string): string {
+  const cleanSnippet = aiSnippet.trim();
+  if (!cleanSnippet) return baseHtml;
+  const markerBlock = `\n<!-- ArevirVan AI Enhancement -->\n${cleanSnippet}\n<!-- /ArevirVan AI Enhancement -->\n`;
+  if (/<\/body>/i.test(baseHtml)) {
+    return baseHtml.replace(/<\/body>/i, `${markerBlock}</body>`);
+  }
+  if (/<\/html>/i.test(baseHtml)) {
+    return baseHtml.replace(/<\/html>/i, `${markerBlock}</html>`);
+  }
+  return `${baseHtml}${markerBlock}`;
+}
+
 /**
  * Pure static analyzer (zero eval/new Function) that locates common HTML/JS errors
- * with exact line numbers, including unclosed tags, unbalanced brackets/strings,
- * duplicate top-level declarations, and missing touch controls for mobile apps.
+ * with exact line numbers, while safely skipping minified/compiled APK bundles.
  */
 function analyzeHtmlCode(
   htmlCode: string,
   targetPlatform: TargetPlatform
-): { issues: CodeIssue[]; flaggedLines: Set<number> } {
+): { issues: CodeIssue[]; flaggedLines: Set<number>; skippedMinifiedScripts: boolean } {
   const issues: CodeIssue[] = [];
   const flaggedLines = new Set<number>();
+  let skippedMinifiedScripts = false;
 
   if (!htmlCode.trim()) {
-    return { issues, flaggedLines };
+    return { issues, flaggedLines, skippedMinifiedScripts };
   }
 
   const pushIssue = (line: number, severity: 'error' | 'warning', message: string) => {
@@ -244,11 +298,23 @@ function analyzeHtmlCode(
       continue;
     }
 
+    // Skip non-JS data blocks (importmap, application/json, ld+json)
+    if (/\btype\s*=\s*["'](?:application\/(?:json|ld\+json)|importmap)["']/i.test(attrs)) {
+      continue;
+    }
+
     if (!closeTag) {
       pushIssue(openTagLine, 'error', 'Unclosed <script> tag — missing </script>.');
     }
 
     if (!body.trim()) continue;
+
+    // Never run the naive character scanner on compiled/minified JS bundles (e.g. Vite/Capacitor APKs)
+    if (isMinifiedJsBlock(body)) {
+      skippedMinifiedScripts = true;
+      continue;
+    }
+
     combinedInlineJs += '\n' + body;
 
     const bodyStartIndex = match.index + match[0].indexOf('>') + 1;
@@ -453,7 +519,7 @@ function analyzeHtmlCode(
   }
 
   // 3. Warn if built for Phone Touch but script only uses keyboard controls
-  if (targetPlatform === 'mobile' && combinedInlineJs) {
+  if (!skippedMinifiedScripts && targetPlatform === 'mobile' && combinedInlineJs) {
     const hasKeyboard =
       /\b(keydown|keyup|keypress)\b|['"](ArrowUp|ArrowDown|ArrowLeft|ArrowRight|KeyW|KeyA|KeyS|KeyD)['"]/.test(
         combinedInlineJs
@@ -473,7 +539,7 @@ function analyzeHtmlCode(
     }
   }
 
-  return { issues: issues.slice(0, 12), flaggedLines };
+  return { issues: issues.slice(0, 12), flaggedLines, skippedMinifiedScripts };
 }
 
 function buildSandboxedPreviewHtml(htmlCode: string): string {
@@ -532,6 +598,8 @@ export const AppBuilderTab: React.FC<AppBuilderTabProps> = ({
   const [projectPickerOpen, setProjectPickerOpen] = useState(false);
 
   const [isEditingCode, setIsEditingCode] = useState(false);
+  const [forceRawLargeEdit, setForceRawLargeEdit] = useState(false);
+  const [viewerCharLimit, setViewerCharLimit] = useState(16000);
   const [codeDraft, setCodeDraft] = useState('');
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
@@ -586,6 +654,8 @@ export const AppBuilderTab: React.FC<AppBuilderTabProps> = ({
   useEffect(() => {
     setCodeDraft(activeProject?.htmlCode || '');
     setIsEditingCode(false);
+    setForceRawLargeEdit(false);
+    setViewerCharLimit(16000);
     setPreviewError('');
     setPushResult(null);
     if (activeProject && !newRepoName) {
@@ -648,6 +718,11 @@ export const AppBuilderTab: React.FC<AppBuilderTabProps> = ({
     if (!activeProject?.htmlCode) return '';
     return buildSandboxedPreviewHtml(activeProject.htmlCode);
   }, [activeProject?.htmlCode]);
+
+  const codeMeta = useMemo(
+    () => inspectCodeSize(activeProject?.htmlCode || ''),
+    [activeProject?.htmlCode]
+  );
 
   const codeDiagnostics = useMemo(
     () => analyzeHtmlCode(activeProject?.htmlCode || '', targetPlatform),
@@ -753,13 +828,31 @@ export const AppBuilderTab: React.FC<AppBuilderTabProps> = ({
     const controller = new AbortController();
     abortRef.current = controller;
 
-    // Build message context for sendChatRequest, including current HTML code when iterating
+    const isHugeCompiledBundle = currentHtmlCode.length > 85000;
+
+    // Build message context for sendChatRequest, guarding huge compiled APK bundles from overflowing context
     const apiMessages: ChatMessage[] = historySnapshot.slice(-8).map((m, idx, arr) => {
       const isLatestUser = idx === arr.length - 1 && m.role === 'user';
-      const contentWithCode =
-        isLatestUser && currentHtmlCode
-          ? `Current index.html code:\n\`\`\`html\n${currentHtmlCode}\n\`\`\`\n\nUser request: ${m.content}`
-          : m.content;
+      let contentWithCode = m.content;
+      if (isLatestUser && currentHtmlCode) {
+        if (isHugeCompiledBundle) {
+          const headMatch = currentHtmlCode.match(/<head[^>]*>([\s\S]{0,3000})<\/head>/i);
+          const headSnippet = headMatch ? headMatch[1] : currentHtmlCode.slice(0, 2500);
+          contentWithCode = `The active project is a large compiled APK web bundle (${Math.round(
+            currentHtmlCode.length / 1024
+          )} KB). DO NOT try to rewrite the entire minified bundle.
+Instead, return ONLY a clean enhancement snippet inside \`\`\`html containing <style>...</style> overrides and/or a small <script>...</script> enhancer to inject into the page.
+
+<head> excerpt:
+\`\`\`html
+${headSnippet}
+\`\`\`
+
+User request: ${m.content}`;
+        } else {
+          contentWithCode = `Current index.html code:\n\`\`\`html\n${currentHtmlCode}\n\`\`\`\n\nUser request: ${m.content}`;
+        }
+      }
       return {
         id: m.id,
         role: m.role,
@@ -785,13 +878,21 @@ export const AppBuilderTab: React.FC<AppBuilderTabProps> = ({
         ''
       );
 
-      const extracted = extractAppCodeFromResponse(result.content);
+      let extracted = extractAppCodeFromResponse(result.content);
+      if (extracted && isHugeCompiledBundle) {
+        const looksFullDoc = /<!doctype\s+html|<html[\s>]/i.test(extracted) && extracted.length > 40000;
+        if (!looksFullDoc) {
+          extracted = injectEnhancementIntoBundle(currentHtmlCode, extracted);
+        }
+      }
       const assistantMsg: BuilderMessage = {
         id: `bmsg-${Date.now()}-a`,
         role: 'assistant',
         content: extracted
           ? result.content.replace(/```[\s\S]*?```/g, '').trim() ||
-            'App updated and rendered in Live Preview.'
+            (isHugeCompiledBundle
+              ? 'Applied enhancement layer onto your APK web bundle.'
+              : 'App updated and rendered in Live Preview.')
           : result.content,
         timestamp: Date.now(),
         model: settings.model,
@@ -1134,10 +1235,7 @@ export const AppBuilderTab: React.FC<AppBuilderTabProps> = ({
   };
 
   const activeThemeObj = SYNTAX_THEMES[settings.syntaxTheme] || SYNTAX_THEMES.oneDark;
-  const lineCount = useMemo(
-    () => (activeProject?.htmlCode ? activeProject.htmlCode.split('\n').length : 0),
-    [activeProject?.htmlCode]
-  );
+  const lineCount = codeMeta.lineCount;
 
   // Target Controls Selector UI (Touch vs PC Keyboard vs Both)
   const renderTargetControlsBar = () => (
@@ -1652,172 +1750,275 @@ export const AppBuilderTab: React.FC<AppBuilderTabProps> = ({
     </div>
   );
 
-  const renderCodePane = () => (
-    <div className="flex flex-col h-full min-h-0 min-w-0 w-full max-w-full overflow-hidden bg-[#F5F6F8] dark:bg-[#0B0E11]">
-      <div className="px-3 py-2.5 border-b border-slate-200/80 dark:border-white/[0.06] bg-white/85 dark:bg-[#13181E]/90 flex items-center justify-between gap-2 flex-wrap shrink-0 min-w-0">
-        <div className="text-xs font-mono text-slate-600 dark:text-slate-300 tabular-nums truncate">
-          index.html · {lineCount.toLocaleString()} lines
-        </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          {isEditingCode ? (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  setCodeDraft(activeProject.htmlCode);
-                  setIsEditingCode(false);
-                }}
-                className="min-h-[34px] px-3 rounded-xl bg-slate-100 dark:bg-white/[0.08] text-xs font-medium text-slate-700 dark:text-slate-200"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleApplyManualCode}
-                className="min-h-[34px] px-3 rounded-xl bg-[var(--accent-solid)] text-xs font-semibold text-white"
-              >
-                Apply &amp; Preview
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  setCodeDraft(activeProject.htmlCode);
-                  setIsEditingCode(true);
-                }}
-                className="min-h-[34px] px-3 rounded-xl bg-white dark:bg-[#1A2129] border border-slate-200/90 dark:border-white/[0.08] text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center gap-1.5"
-              >
-                <Pencil className="w-3.5 h-3.5" />
-                <span>Edit</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleCopyCode()}
-                disabled={!activeProject.htmlCode}
-                className="min-h-[34px] px-3 rounded-xl bg-white dark:bg-[#1A2129] border border-slate-200/90 dark:border-white/[0.08] text-xs font-medium text-[var(--accent-text)] disabled:opacity-40 flex items-center gap-1.5"
-              >
-                {copiedCode ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copiedCode ? 'Copied' : 'Copy'}</span>
-              </button>
-            </>
-          )}
-        </div>
-      </div>
+  const renderCodePane = () => {
+    const htmlCode = activeProject.htmlCode || '';
+    const isLargeBundle = codeMeta.isLargeOrMinified;
+    const isHugeForTextarea = htmlCode.length > 90000;
+    const sizeKb = Math.max(1, Math.round(codeMeta.bytes / 1024));
+    const lightweightPreviewText = isLargeBundle
+      ? htmlCode.slice(0, viewerCharLimit)
+      : '';
 
-      {/* Code Health & Error Detection Banner */}
-      {activeProject.htmlCode && (
-        <div className="px-3 pt-2.5 shrink-0 min-w-0">
-          {totalIssueCount > 0 ? (
-            <div className="rounded-2xl bg-rose-500/10 border border-rose-500/30 p-3 space-y-2 min-w-0">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-semibold text-rose-700 dark:text-rose-200">
-                  <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
-                  <span>
-                    Detected {totalIssueCount} {totalIssueCount === 1 ? 'issue' : 'issues'} in code
-                  </span>
-                </div>
+    return (
+      <div className="flex flex-col h-full min-h-0 min-w-0 w-full max-w-full overflow-hidden bg-[#F5F6F8] dark:bg-[#0B0E11]">
+        <div className="px-3 py-2.5 border-b border-slate-200/80 dark:border-white/[0.06] bg-white/85 dark:bg-[#13181E]/90 flex items-center justify-between gap-2 flex-wrap shrink-0 min-w-0">
+          <div className="text-xs font-mono text-slate-600 dark:text-slate-300 tabular-nums truncate">
+            index.html · {lineCount.toLocaleString()} lines · {sizeKb.toLocaleString()} KB
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {isEditingCode ? (
+              <>
                 <button
                   type="button"
-                  onClick={handleFixIssuesWithAi}
-                  className="min-h-[32px] w-full sm:w-auto px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shrink-0"
+                  onClick={() => {
+                    setCodeDraft(htmlCode);
+                    setIsEditingCode(false);
+                    setForceRawLargeEdit(false);
+                  }}
+                  className="min-h-[34px] px-3 rounded-xl bg-slate-100 dark:bg-white/[0.08] text-xs font-medium text-slate-700 dark:text-slate-200"
                 >
-                  <Wrench className="w-3.5 h-3.5" />
-                  <span>Fix with AI</span>
+                  Cancel
                 </button>
-              </div>
-              <ul className="space-y-1 text-[11px] font-mono text-rose-800 dark:text-rose-200/95">
-                {previewError && (
-                  <li className="break-words [overflow-wrap:anywhere]">
-                    • Runtime: {previewError}
-                  </li>
-                )}
-                {codeDiagnostics.issues.map((issue, idx) => (
-                  <li
-                    key={`${issue.line}-${idx}`}
-                    className={`break-words [overflow-wrap:anywhere] ${
-                      issue.severity === 'warning'
-                        ? 'text-amber-700 dark:text-amber-300'
-                        : ''
-                    }`}
+                {(!isHugeForTextarea || forceRawLargeEdit) && (
+                  <button
+                    type="button"
+                    onClick={handleApplyManualCode}
+                    className="min-h-[34px] px-3 rounded-xl bg-[var(--accent-solid)] text-xs font-semibold text-white"
                   >
-                    • Line {issue.line}: {issue.message}
-                  </li>
-                ))}
-              </ul>
-            </div>
+                    Apply &amp; Preview
+                  </button>
+                )}
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCodeDraft(htmlCode);
+                    setForceRawLargeEdit(false);
+                    setIsEditingCode(true);
+                  }}
+                  className="min-h-[34px] px-3 rounded-xl bg-white dark:bg-[#1A2129] border border-slate-200/90 dark:border-white/[0.08] text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center gap-1.5"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  <span>Edit</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyCode()}
+                  disabled={!htmlCode}
+                  className="min-h-[34px] px-3 rounded-xl bg-white dark:bg-[#1A2129] border border-slate-200/90 dark:border-white/[0.08] text-xs font-medium text-[var(--accent-text)] disabled:opacity-40 flex items-center gap-1.5"
+                >
+                  {copiedCode ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedCode ? 'Copied' : 'Copy'}</span>
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Code Health & Error Detection Banner */}
+        {htmlCode && (
+          <div className="px-3 pt-2.5 shrink-0 min-w-0 space-y-2">
+            {totalIssueCount > 0 ? (
+              <div className="rounded-2xl bg-rose-500/10 border border-rose-500/30 p-3 space-y-2 min-w-0">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-rose-700 dark:text-rose-200">
+                    <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
+                    <span>
+                      Detected {totalIssueCount} {totalIssueCount === 1 ? 'issue' : 'issues'} in code
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleFixIssuesWithAi}
+                    className="min-h-[32px] w-full sm:w-auto px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shrink-0"
+                  >
+                    <Wrench className="w-3.5 h-3.5" />
+                    <span>Fix with AI</span>
+                  </button>
+                </div>
+                <ul className="space-y-1 text-[11px] font-mono text-rose-800 dark:text-rose-200/95">
+                  {previewError && (
+                    <li className="break-words [overflow-wrap:anywhere]">
+                      • Runtime: {previewError}
+                    </li>
+                  )}
+                  {codeDiagnostics.issues.map((issue, idx) => (
+                    <li
+                      key={`${issue.line}-${idx}`}
+                      className={`break-words [overflow-wrap:anywhere] ${
+                        issue.severity === 'warning'
+                          ? 'text-amber-700 dark:text-amber-300'
+                          : ''
+                      }`}
+                    >
+                      • Line {issue.line}: {issue.message}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-3 py-2 flex items-center gap-2 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>
+                  {codeDiagnostics.skippedMinifiedScripts
+                    ? 'Compiled APK web bundle loaded cleanly (lightweight viewer active).'
+                    : 'Code check passed — no syntax or duplicate declaration errors detected.'}
+                </span>
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden p-3">
+          {isEditingCode ? (
+            isHugeForTextarea && !forceRawLargeEdit ? (
+              <div className="rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/90 dark:border-white/[0.08] p-4 space-y-3">
+                <div className="flex items-start gap-2.5">
+                  <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <div className="text-xs font-semibold text-slate-900 dark:text-white">
+                      Large Compiled Web Bundle ({sizeKb.toLocaleString()} KB)
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                      Opening a {sizeKb.toLocaleString()} KB minified bundle in a mobile text editor can make the screen sluggish. For edits, ask the AI in <strong>Build</strong> (it injects clean style/script overlays automatically), or download the HTML file.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsEditingCode(false);
+                      setMobilePane('chat');
+                    }}
+                    className="min-h-[34px] px-3 rounded-xl bg-[var(--accent-solid)] text-white text-xs font-semibold"
+                  >
+                    Ask AI in Build
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDownloadHtml}
+                    className="min-h-[34px] px-3 rounded-xl bg-slate-100 dark:bg-[#1A2129] text-xs font-medium text-slate-800 dark:text-slate-100"
+                  >
+                    Download HTML
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setForceRawLargeEdit(true)}
+                    className="min-h-[34px] px-3 rounded-xl bg-slate-100 dark:bg-[#1A2129] text-xs font-medium text-slate-600 dark:text-slate-300"
+                  >
+                    Force Raw Editor
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <textarea
+                value={codeDraft}
+                onChange={(e) => setCodeDraft(e.target.value)}
+                spellCheck={false}
+                placeholder="Paste or edit your HTML5 app code here..."
+                className="w-full h-full min-h-[320px] rounded-2xl bg-white dark:bg-[#13181E] border border-[var(--accent-border)] p-3.5 text-xs font-mono text-slate-900 dark:text-slate-100 focus:outline-none resize-none"
+              />
+            )
+          ) : htmlCode ? (
+            isLargeBundle ? (
+              <div className="space-y-2.5">
+                <div className="rounded-xl bg-white dark:bg-[#13181E] border border-slate-200/85 dark:border-white/[0.08] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-300">
+                  <span>
+                    Showing {Math.min(viewerCharLimit, htmlCode.length).toLocaleString()} of{' '}
+                    {htmlCode.length.toLocaleString()} chars (fast mode prevents mobile freeze)
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {viewerCharLimit < htmlCode.length && (
+                      <button
+                        type="button"
+                        onClick={() => setViewerCharLimit((v) => Math.min(htmlCode.length, v + 24000))}
+                        className="px-2.5 py-1 rounded-lg bg-[var(--accent-soft)] text-[var(--accent-text)] font-semibold"
+                      >
+                        Load +24 KB
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleDownloadHtml}
+                      className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#1A2129] font-medium"
+                    >
+                      Download
+                    </button>
+                  </div>
+                </div>
+                <div
+                  className="w-full max-w-full rounded-2xl border p-3 overflow-x-auto text-[11px] font-mono"
+                  style={{
+                    backgroundColor: activeThemeObj.bg,
+                    borderColor: activeThemeObj.border,
+                  }}
+                >
+                  <pre className="m-0 bg-transparent! p-0! text-slate-200 whitespace-pre-wrap break-all leading-relaxed">
+                    {lightweightPreviewText}
+                    {viewerCharLimit < htmlCode.length
+                      ? '\n\n… (Remaining minified bundle hidden for speed — tap "Load +24 KB" or Copy/Download)'
+                      : ''}
+                  </pre>
+                </div>
+              </div>
+            ) : (
+              <div
+                className="w-full max-w-full rounded-2xl border p-2.5 sm:p-3 overflow-x-auto text-[11px] sm:text-xs font-mono"
+                style={{
+                  backgroundColor: activeThemeObj.bg,
+                  borderColor: activeThemeObj.border,
+                }}
+              >
+                <Highlight theme={activeThemeObj.theme} code={htmlCode} language="markup">
+                  {({ className, style, tokens, getLineProps, getTokenProps }) => (
+                    <pre
+                      className={`${className} m-0 bg-transparent! p-0! min-w-max`}
+                      style={{ ...style, backgroundColor: 'transparent' }}
+                    >
+                      {tokens.map((line, i) => {
+                        const lineNumber = i + 1;
+                        const isFlagged = codeDiagnostics.flaggedLines.has(lineNumber);
+                        const lineProps = getLineProps({ line });
+                        return (
+                          <div
+                            key={i}
+                            {...lineProps}
+                            className={`${lineProps.className || ''} flex items-start px-1.5 rounded ${
+                              isFlagged ? 'bg-rose-500/25 border-l-2 border-rose-500' : ''
+                            }`}
+                          >
+                            <span
+                              className={`select-none w-9 pr-2.5 text-right shrink-0 tabular-nums ${
+                                isFlagged ? 'text-rose-400 font-bold' : 'text-slate-500/75'
+                              }`}
+                            >
+                              {lineNumber}
+                            </span>
+                            <span className="flex-1">
+                              {line.map((token, key) => (
+                                <span key={key} {...getTokenProps({ token })} />
+                              ))}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </pre>
+                  )}
+                </Highlight>
+              </div>
+            )
           ) : (
-            <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-3 py-2 flex items-center gap-2 text-xs font-medium text-emerald-700 dark:text-emerald-300">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>Code check passed — no syntax or duplicate declaration errors detected.</span>
+            <div className="h-full flex items-center justify-center text-xs text-slate-500 dark:text-slate-400 text-center px-4">
+              No code generated yet. Use Build to create your app or tap Edit to paste HTML.
             </div>
           )}
         </div>
-      )}
-
-      <div className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden p-3">
-        {isEditingCode ? (
-          <textarea
-            value={codeDraft}
-            onChange={(e) => setCodeDraft(e.target.value)}
-            spellCheck={false}
-            placeholder="Paste or edit your HTML5 app code here..."
-            className="w-full h-full min-h-[320px] rounded-2xl bg-white dark:bg-[#13181E] border border-[var(--accent-border)] p-3.5 text-xs font-mono text-slate-900 dark:text-slate-100 focus:outline-none resize-none"
-          />
-        ) : activeProject.htmlCode ? (
-          <div
-            className="w-full max-w-full rounded-2xl border p-2.5 sm:p-3 overflow-x-auto text-[11px] sm:text-xs font-mono"
-            style={{
-              backgroundColor: activeThemeObj.bg,
-              borderColor: activeThemeObj.border,
-            }}
-          >
-            <Highlight theme={activeThemeObj.theme} code={activeProject.htmlCode} language="markup">
-              {({ className, style, tokens, getLineProps, getTokenProps }) => (
-                <pre
-                  className={`${className} m-0 bg-transparent! p-0! min-w-max`}
-                  style={{ ...style, backgroundColor: 'transparent' }}
-                >
-                  {tokens.map((line, i) => {
-                    const lineNumber = i + 1;
-                    const isFlagged = codeDiagnostics.flaggedLines.has(lineNumber);
-                    const lineProps = getLineProps({ line });
-                    return (
-                      <div
-                        key={i}
-                        {...lineProps}
-                        className={`${lineProps.className || ''} flex items-start px-1.5 rounded ${
-                          isFlagged ? 'bg-rose-500/25 border-l-2 border-rose-500' : ''
-                        }`}
-                      >
-                        <span
-                          className={`select-none w-9 pr-2.5 text-right shrink-0 tabular-nums ${
-                            isFlagged ? 'text-rose-400 font-bold' : 'text-slate-500/75'
-                          }`}
-                        >
-                          {lineNumber}
-                        </span>
-                        <span className="flex-1">
-                          {line.map((token, key) => (
-                            <span key={key} {...getTokenProps({ token })} />
-                          ))}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </pre>
-              )}
-            </Highlight>
-          </div>
-        ) : (
-          <div className="h-full flex items-center justify-center text-xs text-slate-500 dark:text-slate-400 text-center px-4">
-            No code generated yet. Use Build to create your app or tap Edit to paste HTML.
-          </div>
-        )}
       </div>
-    </div>
-  );
+    );
+  };
 
   const renderGithubPane = () => (
     <div className="flex-1 min-w-0 w-full max-w-full overflow-y-auto overflow-x-hidden p-4 space-y-4 bg-[#F5F6F8] dark:bg-[#0B0E11]">

@@ -476,11 +476,22 @@ jobs:
   ];
 }
 
+export interface GithubAndroidBuildTweaks {
+  targetSdkVersion?: number;
+  minSdkVersion?: number;
+  allowBackup?: boolean;
+  usesCleartextTraffic?: boolean;
+  debuggable?: boolean;
+  permissionsToRemove?: string[];
+  summaryNotes?: string[];
+}
+
 export function buildCapacitorRebuildGithubFiles(params: {
   appName: string;
   appId: string;
   webFiles: GithubRepoFile[];
   iconPngBase64?: string | null;
+  androidTweaks?: GithubAndroidBuildTweaks | null;
 }): GithubRepoFile[] {
   const safeName = params.appName.trim() || 'Tweaked APK App';
   const slug =
@@ -496,11 +507,17 @@ export function buildCapacitorRebuildGithubFiles(params: {
     ? params.appId.trim()
     : `com.arevirvan.${slug.replace(/[^a-z0-9]/g, '').slice(0, 20) || 'app'}`;
 
+  const tweaks = params.androidTweaks || null;
+  const tweakNotesList =
+    tweaks?.summaryNotes && tweaks.summaryNotes.length > 0
+      ? `\n\n### Applied AI Improvements\n${tweaks.summaryNotes.map((n) => `- ${n}`).join('\n')}\n`
+      : '';
+
   const files: GithubRepoFile[] = [
     ...params.webFiles,
     {
       path: 'README.md',
-      content: `# ${safeName}\n\nRebuilt via **ArevirVan AI APK Studio**.\n\n- Package ID: \`${safeAppId}\`\n- Push triggers **Actions → Rebuild Capacitor Android APK** to output \`app-debug.apk\`.\n`,
+      content: `# ${safeName}\n\nRebuilt via **ArevirVan AI APK Studio**.\n\n- Package ID: \`${safeAppId}\`\n- Push triggers **Actions → Rebuild Capacitor Android APK** to output \`app-debug.apk\`.${tweakNotesList}`,
     },
     {
       path: 'package.json',
@@ -542,6 +559,92 @@ export default config;
     });
   }
 
+  const hasAndroidTweaks = Boolean(
+    tweaks &&
+      (tweaks.targetSdkVersion ||
+        tweaks.minSdkVersion ||
+        typeof tweaks.allowBackup === 'boolean' ||
+        typeof tweaks.usesCleartextTraffic === 'boolean' ||
+        typeof tweaks.debuggable === 'boolean' ||
+        (tweaks.permissionsToRemove && tweaks.permissionsToRemove.length > 0))
+  );
+
+  if (hasAndroidTweaks && tweaks) {
+    files.push({
+      path: 'android-tweaks.json',
+      content: JSON.stringify(
+        {
+          targetSdkVersion: tweaks.targetSdkVersion ?? null,
+          minSdkVersion: tweaks.minSdkVersion ?? null,
+          allowBackup: tweaks.allowBackup ?? null,
+          usesCleartextTraffic: tweaks.usesCleartextTraffic ?? null,
+          debuggable: tweaks.debuggable ?? null,
+          permissionsToRemove: tweaks.permissionsToRemove ?? [],
+          summaryNotes: tweaks.summaryNotes ?? [],
+        },
+        null,
+        2
+      ),
+    });
+
+    files.push({
+      path: 'scripts/apply-android-tweaks.mjs',
+      content: `import fs from 'node:fs';
+
+if (!fs.existsSync('android-tweaks.json')) process.exit(0);
+const tweaks = JSON.parse(fs.readFileSync('android-tweaks.json', 'utf8'));
+
+const varsPath = 'android/variables.gradle';
+if (fs.existsSync(varsPath)) {
+  let vars = fs.readFileSync(varsPath, 'utf8');
+  if (typeof tweaks.targetSdkVersion === 'number' && tweaks.targetSdkVersion >= 26) {
+    const tSdk = tweaks.targetSdkVersion;
+    vars = vars.replace(/targetSdkVersion\\s*=\\s*\\d+/g, \`targetSdkVersion = \${tSdk}\`);
+    vars = vars.replace(/compileSdkVersion\\s*=\\s*\\d+/g, \`compileSdkVersion = \${Math.max(tSdk, 35)}\`);
+  }
+  if (typeof tweaks.minSdkVersion === 'number' && tweaks.minSdkVersion >= 21) {
+    vars = vars.replace(/minSdkVersion\\s*=\\s*\\d+/g, \`minSdkVersion = \${tweaks.minSdkVersion}\`);
+  }
+  fs.writeFileSync(varsPath, vars, 'utf8');
+  console.log('Patched android/variables.gradle');
+}
+
+const manifestPath = 'android/app/src/main/AndroidManifest.xml';
+if (fs.existsSync(manifestPath)) {
+  let xml = fs.readFileSync(manifestPath, 'utf8');
+  const setAppAttr = (attr, val) => {
+    if (typeof val !== 'boolean') return;
+    const strVal = val ? 'true' : 'false';
+    const re = new RegExp(\`android:\${attr}\\\\s*=\\\\s*"(?:true|false)"\`, 'i');
+    if (re.test(xml)) {
+      xml = xml.replace(re, \`android:\${attr}="\${strVal}"\`);
+    } else {
+      xml = xml.replace(/<application\\b/i, \`<application android:\${attr}="\${strVal}"\`);
+    }
+  };
+  setAppAttr('allowBackup', tweaks.allowBackup);
+  setAppAttr('usesCleartextTraffic', tweaks.usesCleartextTraffic);
+  setAppAttr('debuggable', tweaks.debuggable);
+
+  if (Array.isArray(tweaks.permissionsToRemove)) {
+    for (const perm of tweaks.permissionsToRemove) {
+      if (typeof perm !== 'string' || !perm.trim()) continue;
+      const safePerm = perm.trim().replace(/[^a-zA-Z0-9._-]/g, '');
+      if (!safePerm) continue;
+      const escaped = safePerm.replace(/[.]/g, '\\\\.');
+      xml = xml.replace(
+        new RegExp(\`\\\\s*<uses-permission[^>]*android:name=["']\${escaped}["'][^>]*\\\\/?>\`, 'gi'),
+        ''
+      );
+    }
+  }
+  fs.writeFileSync(manifestPath, xml, 'utf8');
+  console.log('Patched AndroidManifest.xml');
+}
+`,
+    });
+  }
+
   files.push({
     path: '.github/workflows/build-apk.yml',
     content: `name: Rebuild Capacitor Android APK
@@ -574,6 +677,9 @@ jobs:
         run: |
           npm install
           npx cap add android
+          if [ -f "scripts/apply-android-tweaks.mjs" ]; then
+            node scripts/apply-android-tweaks.mjs
+          fi
           if [ -f "res-custom/ic_launcher.png" ]; then
             for dir in android/app/src/main/res/mipmap-*; do
               [ -d "$dir" ] && cp res-custom/ic_launcher.png "$dir/ic_launcher.png" || true
