@@ -253,11 +253,12 @@ export const ChibiCharacterSvg: React.FC<ChibiCharacterSvgProps> = ({
 
   // Compute natural sprite transform (wall-step rotation when climbing, or crisp horizontal flip)
   let spriteTransform: string | undefined;
-  if (pose === 'climb' && wallSide === 'left') {
+  const effectiveWallSide = pose === 'climb' ? wallSide || 'left' : null;
+  if (pose === 'climb' && effectiveWallSide === 'left') {
     // Feet touch x=0; climbDirection='up' flips facing left->upward after +90deg rotation
     spriteTransform =
       climbDirection === 'up' ? 'rotate(90deg) scaleX(-1)' : 'rotate(90deg)';
-  } else if (pose === 'climb' && wallSide === 'right') {
+  } else if (pose === 'climb' && effectiveWallSide === 'right') {
     // Feet touch right wall; climbDirection='up' faces upward naturally after -90deg rotation
     spriteTransform =
       climbDirection === 'down' ? 'rotate(-90deg) scaleX(-1)' : 'rotate(-90deg)';

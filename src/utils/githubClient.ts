@@ -16,7 +16,17 @@ export interface GithubRepoSummary {
 
 export interface GithubRepoFile {
   path: string;
-  content: string;
+  content?: string;
+  contentBase64?: string;
+}
+
+export interface GithubWorkflowRunSummary {
+  id: number;
+  name: string;
+  status: string;
+  conclusion: string | null;
+  htmlUrl: string;
+  createdAt: string;
 }
 
 const GITHUB_API = 'https://api.github.com';
@@ -199,12 +209,17 @@ export async function pushFilesToGithubRepo(params: {
       existingSha = existingData.sha;
     }
 
+    const encodedContent =
+      file.contentBase64 !== undefined
+        ? file.contentBase64
+        : encodeUtf8Base64(file.content || '');
+
     const putRes = await fetch(url, {
       method: 'PUT',
       headers,
       body: JSON.stringify({
         message: params.commitMessage || `Update ${safePath} via ArevirVan AI`,
-        content: encodeUtf8Base64(file.content),
+        content: encodedContent,
         branch,
         ...(existingSha ? { sha: existingSha } : {}),
       }),
@@ -334,9 +349,249 @@ jobs:
           name: ${slug}-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
 `,
-      }
+      },
     );
   }
+
+  return files;
+}
+
+export async function listGithubWorkflowRuns(
+  token: string,
+  owner: string,
+  repo: string
+): Promise<GithubWorkflowRunSummary[]> {
+  const safeOwner = assertSafeSegment(owner, 'GitHub username');
+  const safeRepo = assertSafeSegment(repo, 'repository name');
+  const res = await fetch(
+    `${GITHUB_API}/repos/${encodeURIComponent(safeOwner)}/${encodeURIComponent(
+      safeRepo
+    )}/actions/runs?per_page=5`,
+    {
+      method: 'GET',
+      headers: githubHeaders(token),
+    }
+  );
+  if (!res.ok) {
+    throw new Error(await parseGithubError(res, 'Could not fetch GitHub Actions status'));
+  }
+  const data = (await res.json()) as {
+    workflow_runs?: Array<{
+      id: number;
+      name?: string;
+      status?: string;
+      conclusion?: string | null;
+      html_url?: string;
+      created_at?: string;
+    }>;
+  };
+  return (data.workflow_runs || []).map((run) => ({
+    id: run.id,
+    name: run.name || 'Workflow',
+    status: run.status || 'unknown',
+    conclusion: run.conclusion ?? null,
+    htmlUrl: run.html_url || `https://github.com/${safeOwner}/${safeRepo}/actions`,
+    createdAt: run.created_at || '',
+  }));
+}
+
+export function buildApkSignGithubFiles(params: {
+  appName: string;
+  packageName?: string;
+  unsignedApkBase64: string;
+}): GithubRepoFile[] {
+  const slug =
+    params.appName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 32) || 'tweaked-app';
+
+  return [
+    {
+      path: 'apk/app-unsigned.apk',
+      contentBase64: params.unsignedApkBase64,
+    },
+    {
+      path: 'README.md',
+      content: `# ${params.appName} — Signed APK Build\n\nPackage: \`${
+        params.packageName || 'unknown'
+      }\`\n\nGenerated via **ArevirVan AI APK Studio**.\n\nGitHub Actions automatically runs \`zipalign\` and \`apksigner\` on \`apk/app-unsigned.apk\` and publishes the signed, installable APK under **Actions → Sign & Align APK**.\n`,
+    },
+    {
+      path: '.github/workflows/sign-and-align-apk.yml',
+      content: `name: Sign & Align APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  sign-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Locate Android Build Tools & Sign APK
+        run: |
+          set -e
+          BUILD_TOOLS_DIR="$(ls -d "$ANDROID_HOME"/build-tools/* 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -z "$BUILD_TOOLS_DIR" ]; then
+            echo "Installing Android build-tools 35.0.0..."
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0" || true
+            BUILD_TOOLS_DIR="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          fi
+          echo "Using build tools: $BUILD_TOOLS_DIR"
+          mkdir -p out
+          "$BUILD_TOOLS_DIR/zipalign" -p -f 4 apk/app-unsigned.apk out/aligned.apk
+          keytool -genkeypair -v -keystore out/signing.jks -alias arevirvan \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass android -keypass android \
+            -dname "CN=ArevirVan, OU=APKStudio, O=App, L=Local, S=Local, C=US"
+          "$BUILD_TOOLS_DIR/apksigner" sign \
+            --ks out/signing.jks \
+            --ks-key-alias arevirvan \
+            --ks-pass pass:android \
+            --key-pass pass:android \
+            --out "out/${slug}-signed.apk" \
+            out/aligned.apk
+          "$BUILD_TOOLS_DIR/apksigner" verify "out/${slug}-signed.apk"
+
+      - name: Upload Signed APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${slug}-signed-apk
+          path: out/${slug}-signed.apk
+`,
+    },
+  ];
+}
+
+export function buildCapacitorRebuildGithubFiles(params: {
+  appName: string;
+  appId: string;
+  webFiles: GithubRepoFile[];
+  iconPngBase64?: string | null;
+}): GithubRepoFile[] {
+  const safeName = params.appName.trim() || 'Tweaked APK App';
+  const slug =
+    safeName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 32) || 'tweaked-capacitor-app';
+
+  const safeAppId = /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/.test(
+    params.appId.trim()
+  )
+    ? params.appId.trim()
+    : `com.arevirvan.${slug.replace(/[^a-z0-9]/g, '').slice(0, 20) || 'app'}`;
+
+  const files: GithubRepoFile[] = [
+    ...params.webFiles,
+    {
+      path: 'README.md',
+      content: `# ${safeName}\n\nRebuilt via **ArevirVan AI APK Studio**.\n\n- Package ID: \`${safeAppId}\`\n- Push triggers **Actions → Rebuild Capacitor Android APK** to output \`app-debug.apk\`.\n`,
+    },
+    {
+      path: 'package.json',
+      content: JSON.stringify(
+        {
+          name: slug,
+          private: true,
+          version: '1.0.0',
+          type: 'module',
+          dependencies: {
+            '@capacitor/android': '^7.0.0',
+            '@capacitor/cli': '^7.0.0',
+            '@capacitor/core': '^7.0.0',
+          },
+        },
+        null,
+        2
+      ),
+    },
+    {
+      path: 'capacitor.config.ts',
+      content: `import type { CapacitorConfig } from '@capacitor/cli';
+
+const config: CapacitorConfig = {
+  appId: '${safeAppId}',
+  appName: '${safeName.replace(/'/g, '')}',
+  webDir: 'www',
+};
+
+export default config;
+`,
+    },
+  ];
+
+  if (params.iconPngBase64) {
+    files.push({
+      path: 'res-custom/ic_launcher.png',
+      contentBase64: params.iconPngBase64,
+    });
+  }
+
+  files.push({
+    path: '.github/workflows/build-apk.yml',
+    content: `name: Rebuild Capacitor Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install dependencies & add Android
+        run: |
+          npm install
+          npx cap add android
+          if [ -f "res-custom/ic_launcher.png" ]; then
+            for dir in android/app/src/main/res/mipmap-*; do
+              [ -d "$dir" ] && cp res-custom/ic_launcher.png "$dir/ic_launcher.png" || true
+              [ -d "$dir" ] && cp res-custom/ic_launcher.png "$dir/ic_launcher_round.png" || true
+            done
+          fi
+          npx cap sync android
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload Rebuilt APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${slug}-rebuilt-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+`,
+  });
 
   return files;
 }

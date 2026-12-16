@@ -842,6 +842,12 @@ function buildTextWithAttachments(msg: ChatMessage, maxAttachmentChars: number):
             ? `\n... [truncated at ${maxAttachmentChars.toLocaleString()} of ${(att.content || '').length.toLocaleString()} chars]`
             : '';
         parts.push(`\n[Attached Excel Workbook: ${att.name}${sheetSummary}]\n${body}${truncatedNote}`);
+      } else if (att.kind === 'apk') {
+        const body = (att.content || '').slice(0, maxAttachmentChars);
+        const apkSummary = att.apkMeta
+          ? ` (${att.apkMeta.packageName || 'unknown package'}, v${att.apkMeta.versionName || '?'}, ${att.apkMeta.framework})`
+          : '';
+        parts.push(`\n[Attached Android APK: ${att.name}${apkSummary}]\n${body}`);
       } else if (att.kind === 'websearch' && att.searchResults && att.searchResults.length > 0) {
         const formatted = att.searchResults
           .map((r, i) => {

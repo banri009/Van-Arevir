@@ -45,7 +45,10 @@
           }
           var metaTheme = document.querySelector('meta[name="theme-color"]');
           if (metaTheme) {
-            metaTheme.setAttribute('content', isLight ? '#F5F6F8' : '#0B0E11');
+            var darkBg = '#0B0E11';
+            if (parsed && parsed.accentColor === 'cyberpunk') darkBg = '#07080F';
+            else if (parsed && parsed.accentColor === 'doom') darkBg = '#080B0A';
+            metaTheme.setAttribute('content', isLight ? '#F5F6F8' : darkBg);
           }
         }
       } catch (e) {}

@@ -1,9 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   Bot,
   List,
+  Loader2,
   MessageCircle,
+  Package,
   Settings as SettingsIcon,
   Smartphone,
   Sparkles,
@@ -13,6 +15,7 @@ import {
   ApiProfile,
   AppSettings,
   AppTab,
+  BuilderProject,
   ChatMessage,
   Conversation,
   MessageAttachment,
@@ -21,9 +24,11 @@ import {
   clearAllConversations,
   deleteConversationById,
   loadAllConversations,
+  loadBuilderProjects,
   loadSettings,
   ParsedBackupSummary,
   restoreFullAppBackup,
+  saveBuilderProjects,
   saveConversation,
   saveSettings,
 } from './utils/storage';
@@ -38,15 +43,39 @@ import {
 import { useOnlineStatus, usePWAInstall } from './hooks/usePWAInstall';
 import { ChatTab } from './components/ChatTab';
 import { ChatsTab } from './components/ChatsTab';
-import { SettingsTab } from './components/SettingsTab';
-import { AttachSheet } from './components/AttachSheet';
-import { ModelSelectorSheet } from './components/ModelSelectorSheet';
-import { ExportModal } from './components/ExportModal';
-import { AndroidApkModal } from './components/AndroidApkModal';
-import { JanitorMakerTab } from './components/JanitorMakerTab';
-import { AppBuilderTab } from './components/AppBuilderTab';
 import { ArevirSmileyAvatar } from './components/ArevirSmileyAvatar';
 import { ChibiAppContext, ChibiCompanion } from './components/ChibiCompanion';
+
+const SettingsTab = lazy(() =>
+  import('./components/SettingsTab').then((m) => ({ default: m.SettingsTab }))
+);
+const AttachSheet = lazy(() =>
+  import('./components/AttachSheet').then((m) => ({ default: m.AttachSheet }))
+);
+const ModelSelectorSheet = lazy(() =>
+  import('./components/ModelSelectorSheet').then((m) => ({ default: m.ModelSelectorSheet }))
+);
+const ExportModal = lazy(() =>
+  import('./components/ExportModal').then((m) => ({ default: m.ExportModal }))
+);
+const AndroidApkModal = lazy(() =>
+  import('./components/AndroidApkModal').then((m) => ({ default: m.AndroidApkModal }))
+);
+const ApkStudioTab = lazy(() =>
+  import('./components/ApkStudioTab').then((m) => ({ default: m.ApkStudioTab }))
+);
+const JanitorMakerTab = lazy(() =>
+  import('./components/JanitorMakerTab').then((m) => ({ default: m.JanitorMakerTab }))
+);
+const AppBuilderTab = lazy(() =>
+  import('./components/AppBuilderTab').then((m) => ({ default: m.AppBuilderTab }))
+);
+
+const TabLoadingFallback: React.FC = () => (
+  <div className="h-full w-full flex items-center justify-center bg-[#F5F6F8] dark:bg-[#0B0E11] text-slate-500 dark:text-slate-400">
+    <Loader2 className="w-5 h-5 animate-spin text-[var(--accent-text)]" />
+  </div>
+);
 
 function makeTitleFromText(text: string, attachments: MessageAttachment[]): string {
   const cleaned = text.replace(/https?:\/\/\S+/g, '').trim();
@@ -76,6 +105,7 @@ export default function App() {
   const [androidModalOpen, setAndroidModalOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [restoreNonce, setRestoreNonce] = useState(0);
+  const [pendingApkFile, setPendingApkFile] = useState<File | null>(null);
   const [screenPrankEffect, setScreenPrankEffect] = useState<'none' | 'shake' | 'tilt'>('none');
   const [chibiSetupNonce, setChibiSetupNonce] = useState(0);
   const [chibiActivity, setChibiActivity] = useState<{
@@ -108,10 +138,13 @@ export default function App() {
     root.dataset.accent = settings.accentColor || 'emerald';
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      metaTheme.setAttribute(
-        'content',
-        isLight ? '#F5F6F8' : settings.accentColor === 'cyberpunk' ? '#07080F' : '#0B0E11'
-      );
+      const darkHex =
+        settings.accentColor === 'cyberpunk'
+          ? '#07080F'
+          : settings.accentColor === 'doom'
+          ? '#080B0A'
+          : '#0B0E11';
+      metaTheme.setAttribute('content', isLight ? '#F5F6F8' : darkHex);
     }
   }, [settings.themeMode, settings.accentColor]);
 
@@ -121,6 +154,7 @@ export default function App() {
       chat: 'Chatting in main chat',
       chats: 'Browsing conversation list',
       builder: 'Building an app in App Builder',
+      apk: 'Inspecting or editing an APK in APK Studio',
       janitor: 'Creating bots & Bio designs in Creator Studio',
       settings: 'Inspecting Settings & API keys',
     };
@@ -824,6 +858,34 @@ export default function App() {
   const handleOpenAttachSheet = useCallback(() => setAttachOpen(true), []);
   const handleOpenExportModal = useCallback(() => setExportModalOpen(true), []);
   const handleOpenBuilderTab = useCallback(() => setActiveTab('builder'), []);
+  const handleOpenApkStudio = useCallback((file?: File) => {
+    if (file) {
+      setPendingApkFile(file);
+    }
+    setActiveTab('apk');
+  }, []);
+  const handleSendApkWebToBuilder = useCallback((projectName: string, htmlCode: string) => {
+    const existing = loadBuilderProjects();
+    const importedProject: BuilderProject = {
+      id: `proj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name: projectName.slice(0, 60) || 'Imported APK Web App',
+      htmlCode,
+      history: [],
+      messages: [
+        {
+          id: `bmsg-${Date.now()}`,
+          role: 'assistant',
+          content: `Imported web bundle from **${projectName}**. Ask me to redesign, fix bugs, or add features below.`,
+          timestamp: Date.now(),
+          hasCode: true,
+        },
+      ],
+      updatedAt: Date.now(),
+    };
+    saveBuilderProjects([importedProject, ...existing].slice(0, 30));
+    setRestoreNonce((n) => n + 1);
+    setActiveTab('builder');
+  }, []);
   const handleOpenJanitorTab = useCallback(() => setActiveTab('janitor'), []);
   const handleOpenSettingsTab = useCallback(() => setActiveTab('settings'), []);
   const handleToggleSidebar = useCallback(() => setSidebarCollapsed((c) => !c), []);
@@ -847,7 +909,7 @@ export default function App() {
 
   return (
     <div
-      className={`h-[100dvh] w-full bg-[#F5F6F8] dark:bg-[#0B0E11] text-slate-900 dark:text-slate-100 flex overflow-hidden transition-colors duration-200 ${
+      className={`h-[100dvh] w-full bg-[#F5F6F8] dark:bg-[#0B0E11] text-slate-900 dark:text-slate-100 flex overflow-hidden transition-colors duration-200 relative ${
         screenPrankEffect === 'tilt'
           ? 'chibi-prank-tilt'
           : screenPrankEffect === 'shake'
@@ -855,6 +917,35 @@ export default function App() {
           : ''
       }`}
     >
+      {/* Cloak of Doom Subtle Ambient Drape (when Dr. Doom theme is active) */}
+      {settings.accentColor === 'doom' && settings.themeMode !== 'light' && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+        >
+          <div
+            className="absolute -top-24 -left-24 w-96 h-96 rounded-full opacity-35 blur-3xl"
+            style={{
+              background:
+                'radial-gradient(circle, rgba(22, 163, 74, 0.34) 0%, rgba(20, 83, 45, 0.14) 55%, transparent 75%)',
+            }}
+          />
+          <div
+            className="absolute -top-20 -right-24 w-96 h-96 rounded-full opacity-30 blur-3xl"
+            style={{
+              background:
+                'radial-gradient(circle, rgba(22, 163, 74, 0.3) 0%, rgba(15, 23, 42, 0.1) 58%, transparent 75%)',
+            }}
+          />
+          <div
+            className="absolute inset-x-0 top-0 h-[2px] opacity-60"
+            style={{
+              background:
+                'linear-gradient(90deg, transparent 5%, #16a34a 30%, #94a3b8 50%, #16a34a 70%, transparent 95%)',
+            }}
+          />
+        </div>
+      )}
       {/* Desktop Left Sidebar */}
       <aside
         className={`hidden ${
@@ -914,7 +1005,11 @@ export default function App() {
                   : 'bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-slate-200/90 dark:border-white/[0.08] text-slate-700 dark:text-slate-200 apple-card'
               }`}
             >
-              <Bot className="w-3.5 h-3.5 shrink-0 text-[var(--accent-text)]" />
+              <Bot
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  activeTab === 'janitor' ? 'text-white' : 'text-[var(--accent-text)]'
+                }`}
+              />
               <span className="truncate">{activeTab === 'janitor' ? 'Back to Chat' : 'Creator'}</span>
             </button>
           </div>
@@ -922,26 +1017,43 @@ export default function App() {
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
-              onClick={() => setActiveTab(activeTab === 'settings' ? 'chat' : 'settings')}
-              className={`min-h-[42px] px-3 rounded-xl text-xs font-medium flex items-center justify-center gap-2 transition-all active:scale-[0.98] ${
-                activeTab === 'settings'
+              onClick={() => setActiveTab(activeTab === 'apk' ? 'chat' : 'apk')}
+              className={`min-h-[42px] px-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] ${
+                activeTab === 'apk'
                   ? 'bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] text-white shadow-sm'
                   : 'bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-slate-200/90 dark:border-white/[0.08] text-slate-700 dark:text-slate-200 apple-card'
               }`}
             >
-              <SettingsIcon className="w-4 h-4" />
-              <span>{activeTab === 'settings' ? 'Back to Chat' : 'Settings'}</span>
+              <Package
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  activeTab === 'apk' ? 'text-white' : 'text-[var(--accent-text)]'
+                }`}
+              />
+              <span className="truncate">{activeTab === 'apk' ? 'Back to Chat' : 'APK Studio'}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setAndroidModalOpen(true)}
-              className="min-h-[42px] px-3 rounded-xl bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-slate-200/90 dark:border-white/[0.08] text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center justify-center gap-2 transition-all active:scale-[0.98] apple-card"
+              className="min-h-[42px] px-2.5 rounded-xl bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-slate-200/90 dark:border-white/[0.08] text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] apple-card"
             >
-              <Smartphone className="w-4 h-4 text-[var(--accent-text)]" />
-              <span>Android APK</span>
+              <Smartphone className="w-3.5 h-3.5 shrink-0 text-[var(--accent-text)]" />
+              <span className="truncate">Android APK</span>
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab(activeTab === 'settings' ? 'chat' : 'settings')}
+            className={`w-full min-h-[42px] px-3 rounded-xl text-xs font-medium flex items-center justify-center gap-2 transition-all active:scale-[0.98] ${
+              activeTab === 'settings'
+                ? 'bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] text-white shadow-sm'
+                : 'bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-slate-200/90 dark:border-white/[0.08] text-slate-700 dark:text-slate-200 apple-card'
+            }`}
+          >
+            <SettingsIcon className="w-4 h-4" />
+            <span>{activeTab === 'settings' ? 'Back to Chat' : 'Settings & API'}</span>
+          </button>
         </div>
       </aside>
 
@@ -962,39 +1074,57 @@ export default function App() {
           className="flex-1 min-h-0 min-w-0 w-full overflow-hidden"
         >
           {activeTab === 'settings' ? (
-            <SettingsTab
-              settings={settings}
-              activeConversation={activeConversation}
-              onUpdateSettings={handleUpdateSettings}
-              onSelectProfile={handleSelectProfile}
-              onSaveProfile={handleSaveProfile}
-              onDeleteProfile={handleDeleteProfile}
-              onUpdateChatMemory={handleUpdateChatMemory}
-              onOpenModels={() => setModelSheetOpen(true)}
-              onScanModels={handleScanModels}
-              isScanningModels={isScanningModels}
-              scanError={scanError}
-              onOpenAndroidModal={() => setAndroidModalOpen(true)}
-              conversations={conversations}
-              onClearAllChats={handleClearAllChats}
-              onRestoreFullBackup={handleRestoreFullBackup}
-              onOpenChibiSetup={() => setChibiSetupNonce((n) => n + 1)}
-            />
+            <Suspense fallback={<TabLoadingFallback />}>
+              <SettingsTab
+                settings={settings}
+                activeConversation={activeConversation}
+                onUpdateSettings={handleUpdateSettings}
+                onSelectProfile={handleSelectProfile}
+                onSaveProfile={handleSaveProfile}
+                onDeleteProfile={handleDeleteProfile}
+                onUpdateChatMemory={handleUpdateChatMemory}
+                onOpenModels={() => setModelSheetOpen(true)}
+                onScanModels={handleScanModels}
+                isScanningModels={isScanningModels}
+                scanError={scanError}
+                onOpenAndroidModal={() => setAndroidModalOpen(true)}
+                conversations={conversations}
+                onClearAllChats={handleClearAllChats}
+                onRestoreFullBackup={handleRestoreFullBackup}
+                onOpenChibiSetup={() => setChibiSetupNonce((n) => n + 1)}
+              />
+            </Suspense>
           ) : activeTab === 'builder' ? (
-            <AppBuilderTab
-              key={`builder-${restoreNonce}`}
-              settings={settings}
-              onUpdateSettings={handleUpdateSettings}
-              onOpenModelSheet={handleOpenModelSheet}
-              onOpenSettings={handleOpenSettingsTab}
-            />
+            <Suspense fallback={<TabLoadingFallback />}>
+              <AppBuilderTab
+                key={`builder-${restoreNonce}`}
+                settings={settings}
+                onUpdateSettings={handleUpdateSettings}
+                onOpenModelSheet={handleOpenModelSheet}
+                onOpenSettings={handleOpenSettingsTab}
+              />
+            </Suspense>
+          ) : activeTab === 'apk' ? (
+            <Suspense fallback={<TabLoadingFallback />}>
+              <ApkStudioTab
+                settings={settings}
+                pendingFile={pendingApkFile}
+                onConsumePendingFile={() => setPendingApkFile(null)}
+                onUpdateSettings={handleUpdateSettings}
+                onOpenSettings={handleOpenSettingsTab}
+                onOpenModelSheet={handleOpenModelSheet}
+                onSendWebBundleToBuilder={handleSendApkWebToBuilder}
+              />
+            </Suspense>
           ) : activeTab === 'janitor' ? (
-            <JanitorMakerTab
-              key={`janitor-${restoreNonce}`}
-              settings={settings}
-              onOpenModelSheet={handleOpenModelSheet}
-              onOpenSettings={handleOpenSettingsTab}
-            />
+            <Suspense fallback={<TabLoadingFallback />}>
+              <JanitorMakerTab
+                key={`janitor-${restoreNonce}`}
+                settings={settings}
+                onOpenModelSheet={handleOpenModelSheet}
+                onOpenSettings={handleOpenSettingsTab}
+              />
+            </Suspense>
           ) : activeTab === 'chats' ? (
             <div className="h-full lg:hidden">
               <ChatsTab
@@ -1027,6 +1157,7 @@ export default function App() {
               onOpenAttachSheet={handleOpenAttachSheet}
               onOpenExportModal={handleOpenExportModal}
               onOpenBuilder={handleOpenBuilderTab}
+              onOpenApkStudio={() => handleOpenApkStudio()}
               onOpenJanitorMaker={handleOpenJanitorTab}
               onOpenSettings={handleOpenSettingsTab}
             />
@@ -1054,6 +1185,7 @@ export default function App() {
                 onOpenAttachSheet={handleOpenAttachSheet}
                 onOpenExportModal={handleOpenExportModal}
                 onOpenBuilder={handleOpenBuilderTab}
+                onOpenApkStudio={() => handleOpenApkStudio()}
                 onOpenJanitorMaker={handleOpenJanitorTab}
                 onOpenSettings={handleOpenSettingsTab}
               />
@@ -1067,7 +1199,7 @@ export default function App() {
             aria-label="Primary navigation"
             className="lg:hidden bg-white/88 dark:bg-[#13181E]/92 backdrop-blur-xl border-t border-slate-200/85 dark:border-white/[0.08] pb-safe shrink-0"
           >
-            <div className="grid grid-cols-5 h-16 items-center">
+            <div className="grid grid-cols-6 h-16 items-center">
               <button
                 type="button"
                 onClick={() => setActiveTab('chat')}
@@ -1105,6 +1237,19 @@ export default function App() {
 
               <button
                 type="button"
+                onClick={() => setActiveTab('apk')}
+                className={`min-h-[48px] flex flex-col items-center justify-center gap-1 transition-all active:scale-95 ${
+                  activeTab === 'apk'
+                    ? 'text-[var(--accent-text)] font-semibold'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                <Package className="w-5 h-5" />
+                <span className="text-[10px] font-medium">APK</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setActiveTab('janitor')}
                 className={`min-h-[48px] flex flex-col items-center justify-center gap-1 transition-all active:scale-95 ${
                   activeTab === 'janitor'
@@ -1134,44 +1279,56 @@ export default function App() {
       </main>
 
       {/* Sheets & Modals */}
-      <AttachSheet
-        open={attachOpen}
-        onClose={() => setAttachOpen(false)}
-        onAttach={(att) => setPendingAttachments((prev) => [...prev, att])}
-        recentPhotos={recentPhotos}
-      />
+      <Suspense fallback={null}>
+        {attachOpen && (
+          <AttachSheet
+            open={attachOpen}
+            onClose={() => setAttachOpen(false)}
+            onAttach={(att) => setPendingAttachments((prev) => [...prev, att])}
+            onOpenApkStudio={handleOpenApkStudio}
+            recentPhotos={recentPhotos}
+          />
+        )}
 
-      <ModelSelectorSheet
-        open={modelSheetOpen}
-        onClose={() => setModelSheetOpen(false)}
-        activeModel={settings.model}
-        models={settings.customModels}
-        scannedModels={settings.scannedModels}
-        profiles={settings.profiles}
-        activeProfileId={settings.activeProfileId}
-        onSelectProfile={handleSelectProfile}
-        maskedKey={maskedApiKey}
-        hasApiKey={Boolean(settings.apiKey.trim())}
-        isScanning={isScanningModels}
-        scanError={scanError}
-        thinkingEffort={settings.thinkingEffort}
-        onChangeThinkingEffort={(effort) => handleUpdateSettings({ thinkingEffort: effort })}
-        onScanModels={handleScanModels}
-        onSelectModel={(modelId) => handleUpdateSettings({ model: modelId })}
-        onAddCustomModel={handleAddCustomModel}
-        onOpenSettings={() => setActiveTab('settings')}
-      />
+        {modelSheetOpen && (
+          <ModelSelectorSheet
+            open={modelSheetOpen}
+            onClose={() => setModelSheetOpen(false)}
+            activeModel={settings.model}
+            models={settings.customModels}
+            scannedModels={settings.scannedModels}
+            profiles={settings.profiles}
+            activeProfileId={settings.activeProfileId}
+            onSelectProfile={handleSelectProfile}
+            maskedKey={maskedApiKey}
+            hasApiKey={Boolean(settings.apiKey.trim())}
+            isScanning={isScanningModels}
+            scanError={scanError}
+            thinkingEffort={settings.thinkingEffort}
+            onChangeThinkingEffort={(effort) => handleUpdateSettings({ thinkingEffort: effort })}
+            onScanModels={handleScanModels}
+            onSelectModel={(modelId) => handleUpdateSettings({ model: modelId })}
+            onAddCustomModel={handleAddCustomModel}
+            onOpenSettings={() => setActiveTab('settings')}
+          />
+        )}
 
-      <ExportModal
-        open={exportModalOpen}
-        onClose={() => setExportModalOpen(false)}
-        conversation={activeConversation}
-      />
+        {exportModalOpen && (
+          <ExportModal
+            open={exportModalOpen}
+            onClose={() => setExportModalOpen(false)}
+            conversation={activeConversation}
+          />
+        )}
 
-      <AndroidApkModal
-        open={androidModalOpen}
-        onClose={() => setAndroidModalOpen(false)}
-      />
+        {androidModalOpen && (
+          <AndroidApkModal
+            open={androidModalOpen}
+            onClose={() => setAndroidModalOpen(false)}
+            onOpenApkStudio={() => handleOpenApkStudio()}
+          />
+        )}
+      </Suspense>
 
       <ChibiCompanion
         settings={settings}

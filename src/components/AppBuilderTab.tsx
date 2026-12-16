@@ -534,6 +534,7 @@ export const AppBuilderTab: React.FC<AppBuilderTabProps> = ({
   const [isEditingCode, setIsEditingCode] = useState(false);
   const [codeDraft, setCodeDraft] = useState('');
   const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   const [exportNotice, setExportNotice] = useState('');
 
   // Preview stage size measurement for auto-scale fit on phones
@@ -735,41 +736,17 @@ export const AppBuilderTab: React.FC<AppBuilderTabProps> = ({
     });
   };
 
-  const handleSendBuildPrompt = async (customText?: string) => {
-    const text = (customText ?? promptInput).trim();
-    if (!text || isGenerating) return;
-
+  const runBuilderRequest = async (
+    historySnapshot: BuilderMessage[],
+    currentHtmlCode: string
+  ) => {
     if (!settings.apiKey.trim()) {
       onOpenSettings();
       return;
     }
 
-    if (!customText) {
-      setPromptInput('');
-    }
     setPreviewError('');
     setStreamingReply('');
-
-    const userMsg: BuilderMessage = {
-      id: `bmsg-${Date.now()}-u`,
-      role: 'user',
-      content: text,
-      timestamp: Date.now(),
-    };
-
-    const nextName =
-      activeProject.messages.length === 0
-        ? text.replace(/[^a-zA-Z0-9\s-]/g, '').trim().slice(0, 34) || activeProject.name
-        : activeProject.name;
-
-    const historySnapshot = [...activeProject.messages, userMsg];
-    updateActiveProject((p) => ({
-      ...p,
-      name: nextName,
-      messages: historySnapshot,
-      updatedAt: Date.now(),
-    }));
-
     setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 40);
 
     setIsGenerating(true);
@@ -780,8 +757,8 @@ export const AppBuilderTab: React.FC<AppBuilderTabProps> = ({
     const apiMessages: ChatMessage[] = historySnapshot.slice(-8).map((m, idx, arr) => {
       const isLatestUser = idx === arr.length - 1 && m.role === 'user';
       const contentWithCode =
-        isLatestUser && activeProject.htmlCode
-          ? `Current index.html code:\n\`\`\`html\n${activeProject.htmlCode}\n\`\`\`\n\nUser request: ${m.content}`
+        isLatestUser && currentHtmlCode
+          ? `Current index.html code:\n\`\`\`html\n${currentHtmlCode}\n\`\`\`\n\nUser request: ${m.content}`
           : m.content;
       return {
         id: m.id,
@@ -828,7 +805,7 @@ export const AppBuilderTab: React.FC<AppBuilderTabProps> = ({
           extracted && p.htmlCode && p.htmlCode !== extracted
             ? [...p.history.slice(-8), p.htmlCode]
             : p.history,
-        messages: [...p.messages, assistantMsg],
+        messages: [...historySnapshot, assistantMsg],
         updatedAt: Date.now(),
       }));
 
@@ -851,7 +828,7 @@ export const AppBuilderTab: React.FC<AppBuilderTabProps> = ({
         };
         updateActiveProject((p) => ({
           ...p,
-          messages: [...p.messages, failMsg],
+          messages: [...historySnapshot, failMsg],
           updatedAt: Date.now(),
         }));
       }
@@ -860,6 +837,79 @@ export const AppBuilderTab: React.FC<AppBuilderTabProps> = ({
       setStreamingReply('');
       abortRef.current = null;
       setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 60);
+    }
+  };
+
+  const handleSendBuildPrompt = async (customText?: string) => {
+    const text = (customText ?? promptInput).trim();
+    if (!text || isGenerating) return;
+
+    if (!settings.apiKey.trim()) {
+      onOpenSettings();
+      return;
+    }
+
+    if (!customText) {
+      setPromptInput('');
+    }
+
+    const userMsg: BuilderMessage = {
+      id: `bmsg-${Date.now()}-u`,
+      role: 'user',
+      content: text,
+      timestamp: Date.now(),
+    };
+
+    const nextName =
+      activeProject.messages.length === 0
+        ? text.replace(/[^a-zA-Z0-9\s-]/g, '').trim().slice(0, 34) || activeProject.name
+        : activeProject.name;
+
+    const historySnapshot = [...activeProject.messages, userMsg];
+    updateActiveProject((p) => ({
+      ...p,
+      name: nextName,
+      messages: historySnapshot,
+      updatedAt: Date.now(),
+    }));
+
+    await runBuilderRequest(historySnapshot, activeProject.htmlCode);
+  };
+
+  const handleRetryOrRegenerate = async (messageId: string) => {
+    if (isGenerating) return;
+    const msgs = activeProject.messages;
+    const idx = msgs.findIndex((m) => m.id === messageId);
+    if (idx === -1) return;
+
+    let userIdx = idx;
+    if (msgs[idx].role !== 'user') {
+      userIdx = -1;
+      for (let i = idx - 1; i >= 0; i--) {
+        if (msgs[i].role === 'user') {
+          userIdx = i;
+          break;
+        }
+      }
+    }
+    if (userIdx === -1) return;
+
+    const trimmedHistory = msgs.slice(0, userIdx + 1);
+    updateActiveProject((p) => ({
+      ...p,
+      messages: trimmedHistory,
+      updatedAt: Date.now(),
+    }));
+
+    await runBuilderRequest(trimmedHistory, activeProject.htmlCode);
+  };
+
+  const handleCopyBuilderMessage = async (msgId: string, text: string) => {
+    if (!text) return;
+    const ok = await copyTextToClipboard(text);
+    if (ok) {
+      setCopiedMsgId(msgId);
+      setTimeout(() => setCopiedMsgId((curr) => (curr === msgId ? null : curr)), 1600);
     }
   };
 
@@ -944,7 +994,11 @@ export const AppBuilderTab: React.FC<AppBuilderTabProps> = ({
     const zip = new JSZip();
     const files = buildProjectGithubFiles(activeProject.name, activeProject.htmlCode, true);
     for (const f of files) {
-      zip.file(f.path, f.content);
+      if (f.contentBase64 !== undefined) {
+        zip.file(f.path, f.contentBase64, { base64: true });
+      } else {
+        zip.file(f.path, f.content ?? '');
+      }
     }
     const blob = await zip.generateAsync({ type: 'blob' });
     const url = URL.createObjectURL(blob);
@@ -1188,9 +1242,32 @@ export const AppBuilderTab: React.FC<AppBuilderTabProps> = ({
           activeProject.messages.map((msg) => {
             if (msg.role === 'user') {
               return (
-                <div key={msg.id} className="flex justify-end min-w-0">
+                <div key={msg.id} className="flex flex-col items-end gap-1 min-w-0">
                   <div className="max-w-[88%] min-w-0 rounded-[18px] rounded-tr-md bg-[var(--accent-bubble)] border border-[var(--accent-border)] px-3.5 py-2.5 text-xs sm:text-sm text-white whitespace-pre-wrap break-words [overflow-wrap:anywhere] shadow-sm">
                     {msg.content}
+                  </div>
+                  <div className="flex items-center gap-1 px-1">
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyBuilderMessage(msg.id, msg.content)}
+                      className="min-h-[26px] px-2 rounded-lg text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-white/[0.06] inline-flex items-center gap-1"
+                    >
+                      {copiedMsgId === msg.id ? (
+                        <Check className="w-3 h-3 text-emerald-500" />
+                      ) : (
+                        <Copy className="w-3 h-3" />
+                      )}
+                      <span>{copiedMsgId === msg.id ? 'Copied' : 'Copy'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isGenerating}
+                      onClick={() => void handleRetryOrRegenerate(msg.id)}
+                      className="min-h-[26px] px-2 rounded-lg text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-white/[0.06] inline-flex items-center gap-1 disabled:opacity-40"
+                    >
+                      <RotateCw className="w-3 h-3" />
+                      <span>Retry</span>
+                    </button>
                   </div>
                 </div>
               );
@@ -1201,44 +1278,96 @@ export const AppBuilderTab: React.FC<AppBuilderTabProps> = ({
                   {msg.model ? getShortModelName(msg.model) : getShortModelName(settings.model)}
                 </div>
                 {msg.error ? (
-                  <div className="rounded-2xl bg-rose-500/10 border border-rose-500/25 px-3.5 py-2.5 text-xs text-rose-700 dark:text-rose-200 break-words [overflow-wrap:anywhere]">
-                    {msg.error}
+                  <div className="rounded-2xl bg-rose-500/10 border border-rose-500/25 px-3.5 py-2.5 text-xs text-rose-700 dark:text-rose-200 space-y-2 break-words [overflow-wrap:anywhere]">
+                    <div>{msg.error}</div>
+                    <div className="flex items-center gap-2 flex-wrap pt-0.5">
+                      <button
+                        type="button"
+                        disabled={isGenerating}
+                        onClick={() => void handleRetryOrRegenerate(msg.id)}
+                        className="min-h-[32px] px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-40"
+                      >
+                        <RotateCw className="w-3.5 h-3.5" />
+                        <span>Retry Request</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyBuilderMessage(msg.id, msg.error || '')}
+                        className="min-h-[32px] px-2.5 rounded-xl bg-white/80 dark:bg-[#13181E] border border-rose-500/30 text-[11px] font-semibold text-rose-700 dark:text-rose-200 inline-flex items-center gap-1"
+                      >
+                        {copiedMsgId === msg.id ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                        <span>{copiedMsgId === msg.id ? 'Copied' : 'Copy Error'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={onOpenSettings}
+                        className="min-h-[32px] px-2.5 rounded-xl bg-white/80 dark:bg-[#13181E] border border-slate-300 dark:border-white/[0.1] text-[11px] font-semibold text-slate-700 dark:text-slate-200"
+                      >
+                        Switch API Key
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <div className="rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/85 dark:border-white/[0.08] p-3 text-xs sm:text-sm text-slate-800 dark:text-slate-200 space-y-2 apple-card min-w-0">
                     <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
                       {msg.content}
                     </p>
-                    {msg.hasCode && (
-                      <div className="flex items-center gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                      {msg.hasCode && (
                         <button
                           type="button"
                           onClick={() => {
                             setRightPane('preview');
                             setMobilePane('preview');
                           }}
-                          className="min-h-[34px] px-3 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-border)] text-xs font-semibold text-[var(--accent-text)] flex items-center gap-1.5"
+                          className="min-h-[32px] px-2.5 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-border)] text-xs font-semibold text-[var(--accent-text)] flex items-center gap-1.5"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           <span>Open Live Preview</span>
                         </button>
-                        {totalIssueCount > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setRightPane('code');
-                              setMobilePane('code');
-                            }}
-                            className="min-h-[34px] px-3 rounded-xl bg-rose-500/12 border border-rose-500/30 text-xs font-semibold text-rose-700 dark:text-rose-300 flex items-center gap-1.5"
-                          >
-                            <AlertCircle className="w-3.5 h-3.5" />
-                            <span>
-                              {totalIssueCount} {totalIssueCount === 1 ? 'Issue' : 'Issues'}
-                            </span>
-                          </button>
+                      )}
+                      {msg.hasCode && totalIssueCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRightPane('code');
+                            setMobilePane('code');
+                          }}
+                          className="min-h-[32px] px-2.5 rounded-xl bg-rose-500/12 border border-rose-500/30 text-xs font-semibold text-rose-700 dark:text-rose-300 flex items-center gap-1.5"
+                        >
+                          <AlertCircle className="w-3.5 h-3.5" />
+                          <span>
+                            {totalIssueCount} {totalIssueCount === 1 ? 'Issue' : 'Issues'}
+                          </span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleCopyBuilderMessage(
+                            msg.id,
+                            msg.hasCode && activeProject.htmlCode ? activeProject.htmlCode : msg.content
+                          )
+                        }
+                        className="min-h-[32px] px-2.5 rounded-xl bg-slate-100 dark:bg-[#0B0E11] border border-slate-200/80 dark:border-white/[0.08] text-[11px] font-semibold text-slate-600 dark:text-slate-300 inline-flex items-center gap-1"
+                      >
+                        {copiedMsgId === msg.id ? (
+                          <Check className="w-3 h-3 text-emerald-500" />
+                        ) : (
+                          <Copy className="w-3 h-3" />
                         )}
-                      </div>
-                    )}
+                        <span>{copiedMsgId === msg.id ? 'Copied' : msg.hasCode ? 'Copy HTML' : 'Copy'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isGenerating}
+                        onClick={() => void handleRetryOrRegenerate(msg.id)}
+                        className="min-h-[32px] px-2.5 rounded-xl bg-slate-100 dark:bg-[#0B0E11] border border-slate-200/80 dark:border-white/[0.08] text-[11px] font-semibold text-slate-600 dark:text-slate-300 inline-flex items-center gap-1 disabled:opacity-40"
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                        <span>Regenerate</span>
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>

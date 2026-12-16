@@ -131,6 +131,11 @@ const ACCENT_OPTIONS: Array<{ id: AccentColorId; label: string; swatch: string }
   { id: 'indigo', label: 'Indigo', swatch: '#5856D6' },
   { id: 'violet', label: 'Violet', swatch: '#7C3AED' },
   { id: 'cyberpunk', label: 'Cyberpunk', swatch: 'linear-gradient(135deg, #06B6D4 0%, #EC4899 100%)' },
+  {
+    id: 'doom',
+    label: 'Dr. Doom',
+    swatch: 'linear-gradient(135deg, #16A34A 0%, #64748B 55%, #090D0B 100%)',
+  },
   { id: 'aurora', label: 'Aurora', swatch: '#0284C7' },
   { id: 'rose', label: 'Rose', swatch: '#E11D48' },
   { id: 'sunset', label: 'Sunset', swatch: '#EA580C' },
@@ -578,8 +583,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               Layout &amp; Color Options
             </h2>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-              {settings.themeMode === 'light' ? 'Apple Light Layout' : 'Dark Slate Layout'} ·{' '}
-              {ACCENT_OPTIONS.find((a) => a.id === settings.accentColor)?.label || 'Emerald'}
+              {settings.themeMode === 'light'
+                ? 'Apple Light Layout'
+                : settings.accentColor === 'doom'
+                ? 'Dr. Doom Armor Layout'
+                : 'Dark Slate Layout'}{' '}
+              · {ACCENT_OPTIONS.find((a) => a.id === settings.accentColor)?.label || 'Emerald'}
             </p>
           </div>
         </div>
@@ -596,7 +605,11 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-[#0B0E11] border border-slate-200/80 dark:border-white/[0.08]">
         {(
           [
-            { id: 'dark', label: 'Dark Slate', icon: Moon },
+            {
+              id: 'dark',
+              label: settings.accentColor === 'doom' ? 'Doom Armor' : 'Dark Slate',
+              icon: Moon,
+            },
             { id: 'light', label: 'Apple Light', icon: Sun },
           ] as Array<{ id: ThemeMode; label: string; icon: typeof Moon }>
         ).map((opt) => {
@@ -630,9 +643,9 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       {/* Color Swatches */}
       <div>
         <div className="text-xs font-medium text-slate-600 dark:text-slate-400 mb-2">
-          Accent Color
+          Theme &amp; Accent Color
         </div>
-        <div className="grid grid-cols-5 gap-2">
+        <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
           {ACCENT_OPTIONS.map((opt) => {
             const active = settings.accentColor === opt.id;
             return (
@@ -785,8 +798,26 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         {/* ==================== SUB-TAB 1: SETTINGS (SAVED API PROFILES) ==================== */}
         {subTab === 'settings' && (
           <>
-            {renderAppearanceCard('settings')}
-            {renderChibiCard()}
+            <button
+              type="button"
+              onClick={() => setSubTab('customize')}
+              className="w-full rounded-2xl bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-slate-200/85 dark:border-white/[0.08] px-4 py-3 flex items-center justify-between gap-3 text-left transition-colors apple-card"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-[var(--accent-soft)] text-[var(--accent-text)] flex items-center justify-center shrink-0">
+                  <Palette className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                    Theme ({ACCENT_OPTIONS.find((a) => a.id === settings.accentColor)?.label || 'Emerald'}) &amp; Chibi Duo
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                    Switch to Dr. Doom / Cyberpunk themes, personas, or companion settings
+                  </div>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+            </button>
 
             {/* Info Notice Box */}
             <div className="rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/85 dark:border-white/[0.08] px-4 py-3.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300 apple-card">
@@ -1792,7 +1823,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   </div>
                   <div className="min-w-0">
                     <div className="text-sm font-semibold text-slate-900 dark:text-white">
-                      GitHub Push Token (App Builder)
+                      GitHub Push Token (Builder &amp; APK Studio)
                     </div>
                     <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
                       Saved locally on device · Use <span className="font-mono">repo</span> &amp;{' '}

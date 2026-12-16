@@ -1,8 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowUp,
   Brain,
+  Check,
   ClipboardPaste,
+  Copy,
   Eraser,
   Eye,
   EyeOff,
@@ -15,6 +18,7 @@ import {
   Pencil,
   Power,
   RotateCcw,
+  RotateCw,
   Settings2,
   Sparkles,
   Square,
@@ -39,6 +43,7 @@ import {
   ChibiPose,
 } from '../types/chat';
 import { compressImageFile, sendChatRequest, testApiEndpoint } from '../utils/aiClient';
+import { copyTextToClipboard } from '../utils/clipboard';
 import { DEFAULT_CHIBI_BUDDY_CONFIG, DEFAULT_CHIBI_CONFIG } from '../utils/storage';
 import { AppleSwitch } from './AppleSwitch';
 import { ChibiCharacterSvg, FlyingBookSprite } from './ChibiCharacterSvg';
@@ -95,6 +100,12 @@ interface ImpactBurst {
   label: string;
 }
 
+interface ApiHealthState {
+  state: 'ok' | 'exhausted' | 'error';
+  reason: string;
+  consecutiveFails: number;
+}
+
 const SPRITE_SIZE = 92;
 
 const STICKER_PHRASES = [
@@ -102,8 +113,8 @@ const STICKER_PHRASES = [
   'NO WORK ONLY PLAY >:3',
   'WHATCHA SEARCHING?!',
   'BOOK INCOMING!!',
-  'POKE POKE',
-  'Mika & Yuki Rule!',
+  'POKE POKE!',
+  'CHAOS TIME!!',
 ];
 
 const PALETTE_SWATCHES: Array<{ id: ChibiColorPalette; label: string; dot: string }> = [
@@ -128,7 +139,7 @@ const PERSONALITY_PRESETS: Array<{ label: string; text: string }> = [
   },
   {
     label: 'Sweet & Clingy',
-    text: 'Affectionate, cheerful chibi companion who cheers you on, asks curious questions about your day, and gets pouts when left alone.',
+    text: 'Affectionate, cheerful chibi companion who cheers you on, asks curious questions about your day, and pouts when left alone.',
   },
   {
     label: 'Calm Observer',
@@ -148,49 +159,36 @@ const POSE_BUTTONS: Array<{ id: ChibiPose; label: string }> = [
   { id: 'closeup', label: 'Close-Up' },
 ];
 
-function buildLocalReaction(
-  who: ChibiCharacterId,
-  name: string,
-  otherName: string,
-  ctx: ChibiAppContext
-): { text: string; pose: ChibiPose; wantPrank: boolean } {
-  const q = ctx.recentQuery.trim();
-  if (q) {
-    const shortQ = q.length > 38 ? `${q.slice(0, 38)}...` : q;
-    if (who === 'yuki') {
-      return {
-        text: `Oiii! "${shortQ}"?! ${otherName}, look what they're searching!!`,
-        pose: 'closeup',
-        wantPrank: false,
-      };
-    }
-    return {
-      text: `Hold on—"${shortQ}"? Why didn't you ask ${name} first?!`,
-      pose: 'smile',
-      wantPrank: false,
-    };
-  }
+const POSE_COMIC_SFX: Partial<Record<ChibiPose, string>> = {
+  mad: '*ATTACK!*',
+  climb: '*CLIMB!*',
+  run: '*DASH!*',
+  protection: '*GUARD!*',
+  smile: '*HAPPY!*',
+  sleep: '*ZZZ...*',
+  closeup: '*STARE!*',
+};
 
-  if (who === 'yuki') {
-    if (ctx.activeTab === 'builder') {
-      return { text: `Watch me climb this Builder page while you code!`, pose: 'climb', wantPrank: false };
-    }
-    if (ctx.activeTab === 'janitor') {
-      return { text: `Making bots without giving me a book upgrade?! Rude!!`, pose: 'mad', wantPrank: false };
-    }
-    return { text: `Hey ${otherName}, wanna see who can annoy them faster?`, pose: 'smile', wantPrank: false };
-  }
-
-  switch (ctx.activeTab) {
-    case 'builder':
-      return { text: `Ooh App Builder! Don't make it boring or I'll whack it!`, pose: 'smile', wantPrank: false };
-    case 'janitor':
-      return { text: `Making another bot in Creator?! Excuse me, we're right here!`, pose: 'mad', wantPrank: true };
-    case 'settings':
-      return { text: `Peeking at Settings... give us our shared API key in Setup!`, pose: 'closeup', wantPrank: false };
-    default:
-      return { text: `Whatcha doing? Tap us to chat or make us clash!`, pose: 'idle', wantPrank: false };
-  }
+function isApiExhaustedError(rawMsg: string): boolean {
+  const m = rawMsg.toLowerCase();
+  return (
+    /\b429\b|\b402\b/.test(m) ||
+    m.includes('rate limit') ||
+    m.includes('ratelimit') ||
+    m.includes('quota') ||
+    m.includes('exhaust') ||
+    m.includes('resource_exhausted') ||
+    m.includes('insufficient_quota') ||
+    m.includes('limit exceeded') ||
+    m.includes('too many requests') ||
+    m.includes('billing') ||
+    m.includes('credit') ||
+    m.includes('payment required') ||
+    m.includes('free tier') ||
+    m.includes('daily limit') ||
+    m.includes('usage limit') ||
+    m.includes('exceeded')
+  );
 }
 
 function parseChibiAiTags(raw: string): {
@@ -198,12 +196,14 @@ function parseChibiAiTags(raw: string): {
   pose?: ChibiPose;
   wantPrank: boolean;
   wantClash: boolean;
+  wantChase: boolean;
   newMemory?: string;
 } {
   let text = raw.trim();
   let pose: ChibiPose | undefined;
   let wantPrank = false;
   let wantClash = false;
+  let wantChase = false;
   let newMemory: string | undefined;
 
   const poseMatch = text.match(
@@ -224,13 +224,18 @@ function parseChibiAiTags(raw: string): {
     text = text.replace(/\[CLASH\]/gi, '').trim();
   }
 
+  if (/\[CHASE\]/i.test(text)) {
+    wantChase = true;
+    text = text.replace(/\[CHASE\]/gi, '').trim();
+  }
+
   const memMatch = text.match(/\[MEM:([^\]]+)\]/i);
   if (memMatch) {
     newMemory = memMatch[1].trim();
     text = text.replace(memMatch[0], '').trim();
   }
 
-  return { cleanText: text || raw.trim(), pose, wantPrank, wantClash, newMemory };
+  return { cleanText: text || raw.trim(), pose, wantPrank, wantClash, wantChase, newMemory };
 }
 
 export const ChibiCompanion: React.FC<ChibiCompanionProps> = ({
@@ -249,6 +254,10 @@ export const ChibiCompanion: React.FC<ChibiCompanionProps> = ({
     [chibi.buddy]
   );
 
+  // Synchronous ref prevents stale closures from overwriting back-to-back character messages!
+  const latestChibiRef = useRef<ChibiCompanionConfig>(chibi);
+  latestChibiRef.current = chibi;
+
   const mikaName = chibi.name.trim() || 'Mika';
   const yukiName = buddy.name.trim() || 'Yuki';
   const buddyPalette: ChibiColorPalette = buddy.palette || 'cyber';
@@ -257,31 +266,67 @@ export const ChibiCompanion: React.FC<ChibiCompanionProps> = ({
 
   const patchChibi = useCallback(
     (patch: Partial<ChibiCompanionConfig>) => {
-      onUpdateSettings({
-        chibi: {
-          ...(settings.chibi || DEFAULT_CHIBI_CONFIG),
-          ...patch,
-        },
-      });
+      const curr = latestChibiRef.current;
+      const next: ChibiCompanionConfig = {
+        ...curr,
+        ...patch,
+      };
+      latestChibiRef.current = next;
+      onUpdateSettings({ chibi: next });
     },
-    [onUpdateSettings, settings.chibi]
+    [onUpdateSettings]
   );
 
   const patchBuddy = useCallback(
     (patch: Partial<ChibiBuddyConfig>) => {
-      const currChibi = settings.chibi || DEFAULT_CHIBI_CONFIG;
-      const currBuddy = currChibi.buddy || DEFAULT_CHIBI_BUDDY_CONFIG;
-      onUpdateSettings({
-        chibi: {
-          ...currChibi,
+      const curr = latestChibiRef.current;
+      const currBuddy = curr.buddy || DEFAULT_CHIBI_BUDDY_CONFIG;
+      const next: ChibiCompanionConfig = {
+        ...curr,
+        buddy: {
+          ...currBuddy,
+          ...patch,
+        },
+      };
+      latestChibiRef.current = next;
+      onUpdateSettings({ chibi: next });
+    },
+    [onUpdateSettings]
+  );
+
+  const appendMessagesAtomic = useCallback(
+    (target: ChibiCharacterId, newMsgs: ChibiChatMessage[], nextMemory?: string) => {
+      const curr = latestChibiRef.current;
+      const currBuddy = curr.buddy || DEFAULT_CHIBI_BUDDY_CONFIG;
+
+      const mergeUnique = (existing: ChibiChatMessage[], additions: ChibiChatMessage[]) => {
+        const seen = new Set(existing.map((m) => m.id));
+        const filtered = additions.filter((m) => !seen.has(m.id));
+        return [...existing, ...filtered].slice(-80);
+      };
+
+      if (target === 'yuki') {
+        const next: ChibiCompanionConfig = {
+          ...curr,
           buddy: {
             ...currBuddy,
-            ...patch,
+            messages: mergeUnique(currBuddy.messages, newMsgs),
+            ...(nextMemory !== undefined ? { memory: nextMemory } : {}),
           },
-        },
-      });
+        };
+        latestChibiRef.current = next;
+        onUpdateSettings({ chibi: next });
+      } else {
+        const next: ChibiCompanionConfig = {
+          ...curr,
+          messages: mergeUnique(curr.messages, newMsgs),
+          ...(nextMemory !== undefined ? { memory: nextMemory } : {}),
+        };
+        latestChibiRef.current = next;
+        onUpdateSettings({ chibi: next });
+      }
     },
-    [onUpdateSettings, settings.chibi]
+    [onUpdateSettings]
   );
 
   const [actors, setActors] = useState<Record<ChibiCharacterId, ActorRuntime>>(() => {
@@ -336,6 +381,15 @@ export const ChibiCompanion: React.FC<ChibiCompanionProps> = ({
 
   const [chatInput, setChatInput] = useState('');
   const [isAiBusy, setIsAiBusy] = useState(false);
+  const [thinkingActor, setThinkingActor] = useState<ChibiCharacterId | null>(null);
+  const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
+
+  // API Health & Exhaustion tracking
+  const [apiHealth, setApiHealth] = useState<ApiHealthState>({
+    state: 'ok',
+    reason: '',
+    consecutiveFails: 0,
+  });
 
   // Screen mischief state
   const [prank, setPrank] = useState<PrankKind>('none');
@@ -360,10 +414,15 @@ export const ChibiCompanion: React.FC<ChibiCompanionProps> = ({
   const abortRef = useRef<AbortController | null>(null);
   const lastAutoReactRef = useRef<Record<ChibiCharacterId, number>>({ mika: 0, yuki: 0 });
   const lastPoseSwitchRef = useRef<Record<ChibiCharacterId, number>>({ mika: 0, yuki: 0 });
+  const lastMischiefTimeRef = useRef<number>(0);
   const lastHandledNonceRef = useRef<number>(0);
   const chatEndRef = useRef<HTMLDivElement>(null);
 
-  // Sync pose safely without moving coordinates when switching to a stationary pose
+  // Clear exhausted warning automatically when user switches API source / key / model
+  useEffect(() => {
+    setApiHealth({ state: 'ok', reason: '', consecutiveFails: 0 });
+  }, [chibi.apiSource, chibi.apiKey, chibi.baseUrl, chibi.model, settings.activeProfileId, settings.apiKey]);
+
   const setActorPose = useCallback(
     (id: ChibiCharacterId, nextPose: ChibiPose, opts?: { wallSide?: 'left' | 'right' | null }) => {
       setActors((prev) => {
@@ -385,7 +444,6 @@ export const ChibiCompanion: React.FC<ChibiCompanionProps> = ({
           climbDir = cur.y > vh * 0.5 ? 'up' : 'down';
         } else {
           if (cur.pose === 'climb') {
-            // Stepping cleanly off the wall back onto nearby floor/ledge
             nextX = cur.wallSide === 'left' ? 24 : Math.max(16, maxX - 24);
           }
           wallSide = null;
@@ -407,7 +465,6 @@ export const ChibiCompanion: React.FC<ChibiCompanionProps> = ({
     []
   );
 
-  // Open companion Girls Info studio externally (e.g. from Settings button)
   useEffect(() => {
     if (openSetupNonce > 0) {
       setDrawerTab('girls');
@@ -415,7 +472,7 @@ export const ChibiCompanion: React.FC<ChibiCompanionProps> = ({
     }
   }, [openSetupNonce]);
 
-  const showBubbleFor = useCallback((id: ChibiCharacterId, text: string, durationMs = 6000) => {
+  const showBubbleFor = useCallback((id: ChibiCharacterId, text: string, durationMs = 6500) => {
     const existing = bubbleTimersRef.current[id];
     if (existing !== null) {
       window.clearTimeout(existing);
@@ -439,8 +496,13 @@ export const ChibiCompanion: React.FC<ChibiCompanionProps> = ({
 
   const triggerRandomPrank = useCallback(
     (forcedKind?: PrankKind, culprit: ChibiCharacterId = 'mika') => {
-      const culpritAllowed = culprit === 'yuki' ? buddyAllowMischief : chibi.allowMischief;
+      const curr = latestChibiRef.current;
+      const currBuddy = curr.buddy || DEFAULT_CHIBI_BUDDY_CONFIG;
+      const culpritAllowed =
+        culprit === 'yuki' ? (currBuddy.allowMischief ?? true) : curr.allowMischief;
       if (!culpritAllowed && !forcedKind) return;
+
+      lastMischiefTimeRef.current = Date.now();
       const kinds: PrankKind[] = ['stickers', 'crack', 'tilt', 'smudge'];
       const chosen = forcedKind || kinds[Math.floor(Math.random() * kinds.length)];
       setActorPose(culprit, 'mad');
@@ -448,10 +510,10 @@ export const ChibiCompanion: React.FC<ChibiCompanionProps> = ({
 
       if (chosen === 'stickers') {
         const bgPool = [
-          'bg-rose-500 text-white border-rose-200',
-          'bg-amber-400 text-slate-950 border-amber-200',
-          'bg-cyan-400 text-slate-950 border-cyan-100',
-          'bg-violet-500 text-white border-violet-200',
+          'bg-rose-500 text-white border-slate-900',
+          'bg-amber-400 text-slate-950 border-slate-900',
+          'bg-cyan-400 text-slate-950 border-slate-900',
+          'bg-violet-500 text-white border-slate-900',
         ];
         setStickers(
           Array.from({ length: 3 }).map((_, idx) => ({
@@ -479,111 +541,17 @@ export const ChibiCompanion: React.FC<ChibiCompanionProps> = ({
         onTriggerScreenPrank('shake');
       }
     },
-    [buddyAllowMischief, chibi.allowMischief, onTriggerScreenPrank, setActorPose]
+    [onTriggerScreenPrank, setActorPose]
   );
 
-  // Auto-expire pranks after 20s so user is never permanently stuck
+  // Auto-expire pranks after 22s
   useEffect(() => {
     if (prank === 'none') return;
-    const t = window.setTimeout(() => clearAllPranks(), 20000);
+    const t = window.setTimeout(() => clearAllPranks(), 22000);
     return () => window.clearTimeout(t);
   }, [prank, clearAllPranks]);
 
-  // Two-girl Clash / Book-Throw Fight or Play sequence!
-  const startGirlsInteraction = useCallback(
-    (mode: 'clash' | 'play') => {
-      if (!chibi.enabled || !buddy.enabled) return;
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      const fightY = Math.max(110, vh - 172);
-      const leftX = Math.max(18, Math.round(vw * 0.22));
-      const rightX = Math.min(vw - SPRITE_SIZE - 18, Math.round(vw * 0.78 - SPRITE_SIZE));
-
-      interactionLockUntilRef.current = Date.now() + 4400;
-
-      if (mode === 'play') {
-        setActors((prev) => ({
-          mika: { ...prev.mika, pose: 'run', x: leftX, y: fightY, facing: 'right', wallSide: null, vx: 130 },
-          yuki: { ...prev.yuki, pose: 'run', x: rightX, y: fightY, facing: 'left', wallSide: null, vx: -130 },
-        }));
-        showBubbleFor('yuki', `Catch me if you can, ${chibi.name}!!`, 3200);
-        window.setTimeout(() => {
-          showBubbleFor('mika', `Hehe, get back here ${buddy.name}!`, 3200);
-          setActors((prev) => ({
-            mika: { ...prev.mika, pose: 'smile' },
-            yuki: { ...prev.yuki, pose: 'smile' },
-          }));
-        }, 1700);
-        window.setTimeout(() => {
-          setActors((prev) => ({
-            mika: { ...prev.mika, pose: 'idle' },
-            yuki: { ...prev.yuki, pose: 'idle' },
-          }));
-        }, 3800);
-        return;
-      }
-
-      // CLASH / FIGHT WITH FLYING BOOK!
-      setActors((prev) => ({
-        mika: { ...prev.mika, pose: 'mad', x: leftX, y: fightY, facing: 'right', wallSide: null },
-        yuki: { ...prev.yuki, pose: 'protection', x: rightX, y: fightY, facing: 'left', wallSide: null },
-      }));
-      showBubbleFor('mika', `${buddy.name}, stop hogging the screen!!`, 2600);
-
-      // Step 2: Yuki winds up and throws spinning flying book!
-      window.setTimeout(() => {
-        setActors((prev) => ({
-          mika: { ...prev.mika, pose: 'protection', facing: 'right' },
-          yuki: { ...prev.yuki, pose: 'mad', facing: 'left' },
-        }));
-        showBubbleFor('yuki', `Oh yeah?! EAT BOOK!!`, 2600);
-
-        // Animate book flight from Yuki -> Mika
-        const startX = rightX + 12;
-        const endX = leftX + 40;
-        const startY = fightY + 18;
-        const t0 = performance.now();
-        const flightMs = 620;
-
-        const stepBook = (now: number) => {
-          const p = Math.min(1, (now - t0) / flightMs);
-          const bx = startX + (endX - startX) * p;
-          const arc = Math.sin(p * Math.PI) * 52;
-          const by = startY - arc;
-          setFlyingBook({ active: true, x: bx, y: by, landed: p >= 1 });
-
-          if (p < 1) {
-            requestAnimationFrame(stepBook);
-          } else {
-            setImpactBurst({ x: endX + 10, y: fightY + 10, label: 'BONK!!' });
-            onTriggerScreenPrank('shake');
-            window.setTimeout(() => setImpactBurst(null), 900);
-            window.setTimeout(() => setFlyingBook(null), 650);
-          }
-        };
-        requestAnimationFrame(stepBook);
-      }, 750);
-
-      // Step 3: Post-clash banter & settle cleanly into idle
-      window.setTimeout(() => {
-        setActors((prev) => ({
-          mika: { ...prev.mika, pose: 'mad' },
-          yuki: { ...prev.yuki, pose: 'smile' },
-        }));
-        showBubbleFor('mika', `HEY!! My glasses!!`, 2800);
-      }, 1700);
-
-      window.setTimeout(() => {
-        setActors((prev) => ({
-          mika: { ...prev.mika, pose: 'idle' },
-          yuki: { ...prev.yuki, pose: 'idle' },
-        }));
-      }, 3900);
-    },
-    [buddy.enabled, buddy.name, chibi.enabled, chibi.name, onTriggerScreenPrank, showBubbleFor]
-  );
-
-  // Shared Companion API settings (both girls share whatever API config you put!)
+  // Shared Companion API settings
   const resolvedApiSettings = useMemo((): AppSettings | null => {
     if (chibi.apiSource === 'main') {
       return settings.apiKey.trim() ? settings : null;
@@ -610,55 +578,171 @@ export const ChibiCompanion: React.FC<ChibiCompanionProps> = ({
     };
   }, [chibi.apiFormat, chibi.apiKey, chibi.apiSource, chibi.baseUrl, chibi.model, settings]);
 
-  // Call shared AI for Mika, Yuki, or Both interacting!
+  // Pure visual Clash / Chase animation (NO hardcoded canned dialogue!)
+  const startGirlsInteraction = useCallback(
+    (mode: 'clash' | 'play') => {
+      const curr = latestChibiRef.current;
+      const currBuddy = curr.buddy || DEFAULT_CHIBI_BUDDY_CONFIG;
+      if (!curr.enabled || !currBuddy.enabled) return;
+
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const fightY = Math.max(110, vh - 172);
+      const leftX = Math.max(18, Math.round(vw * 0.22));
+      const rightX = Math.min(vw - SPRITE_SIZE - 18, Math.round(vw * 0.78 - SPRITE_SIZE));
+
+      interactionLockUntilRef.current = Date.now() + 4400;
+
+      if (mode === 'play') {
+        setActors((prev) => ({
+          mika: { ...prev.mika, pose: 'run', x: leftX, y: fightY, facing: 'right', wallSide: null, vx: 130 },
+          yuki: { ...prev.yuki, pose: 'run', x: rightX, y: fightY, facing: 'left', wallSide: null, vx: -130 },
+        }));
+        window.setTimeout(() => {
+          setActors((prev) => ({
+            mika: { ...prev.mika, pose: 'smile' },
+            yuki: { ...prev.yuki, pose: 'smile' },
+          }));
+        }, 1800);
+        window.setTimeout(() => {
+          setActors((prev) => ({
+            mika: { ...prev.mika, pose: 'idle' },
+            yuki: { ...prev.yuki, pose: 'idle' },
+          }));
+        }, 3800);
+        return;
+      }
+
+      // CLASH / FLYING BOOK ANIMATION
+      setActors((prev) => ({
+        mika: { ...prev.mika, pose: 'mad', x: leftX, y: fightY, facing: 'right', wallSide: null },
+        yuki: { ...prev.yuki, pose: 'protection', x: rightX, y: fightY, facing: 'left', wallSide: null },
+      }));
+
+      window.setTimeout(() => {
+        setActors((prev) => ({
+          mika: { ...prev.mika, pose: 'protection', facing: 'right' },
+          yuki: { ...prev.yuki, pose: 'mad', facing: 'left' },
+        }));
+
+        const startX = rightX + 12;
+        const endX = leftX + 40;
+        const startY = fightY + 18;
+        const t0 = performance.now();
+        const flightMs = 620;
+
+        const stepBook = (now: number) => {
+          const p = Math.min(1, (now - t0) / flightMs);
+          const bx = startX + (endX - startX) * p;
+          const arc = Math.sin(p * Math.PI) * 52;
+          const by = startY - arc;
+          setFlyingBook({ active: true, x: bx, y: by, landed: p >= 1 });
+
+          if (p < 1) {
+            requestAnimationFrame(stepBook);
+          } else {
+            setImpactBurst({ x: endX + 10, y: fightY + 10, label: 'BONK!!' });
+            onTriggerScreenPrank('shake');
+            if ((curr.allowMischief || (currBuddy.allowMischief ?? true)) && Math.random() < 0.45) {
+              triggerRandomPrank(Math.random() < 0.5 ? 'crack' : 'stickers', 'yuki');
+            }
+            window.setTimeout(() => setImpactBurst(null), 900);
+            window.setTimeout(() => setFlyingBook(null), 650);
+          }
+        };
+        requestAnimationFrame(stepBook);
+      }, 720);
+
+      window.setTimeout(() => {
+        setActors((prev) => ({
+          mika: { ...prev.mika, pose: 'mad' },
+          yuki: { ...prev.yuki, pose: 'smile' },
+        }));
+      }, 1700);
+
+      window.setTimeout(() => {
+        setActors((prev) => ({
+          mika: { ...prev.mika, pose: 'idle' },
+          yuki: { ...prev.yuki, pose: 'idle' },
+        }));
+      }, 3900);
+    },
+    [onTriggerScreenPrank, triggerRandomPrank]
+  );
+
+  // Real AI API caller (no pre-programmed speech, tracks anti-repetition & API exhaustion!)
   const callCharacterAi = useCallback(
     async (
       speaker: ChibiCharacterId,
       userPrompt: string | null,
-      triggerReason: 'banter' | 'autonomous' | 'reply-to-other',
+      triggerReason: 'banter' | 'autonomous' | 'reply-to-other' | 'clash-banter',
       otherLine?: string
     ): Promise<string | null> => {
       if (!resolvedApiSettings || isAiBusy) return null;
+      if (triggerReason !== 'banter' && apiHealth.state === 'exhausted') return null;
 
+      const curr = latestChibiRef.current;
+      const currBuddy = curr.buddy || DEFAULT_CHIBI_BUDDY_CONFIG;
       const isYuki = speaker === 'yuki';
-      const selfName = isYuki ? yukiName : mikaName;
-      const otherName = isYuki ? mikaName : yukiName;
-      const selfPersonality = isYuki ? buddy.personality : chibi.personality;
-      const selfMemory = isYuki ? buddy.memory : chibi.memory;
-      const selfAutoMem = isYuki ? buddy.autoRemember : chibi.autoRemember;
-      const selfAllowMischief = isYuki ? buddyAllowMischief : chibi.allowMischief;
-      const selfMsgs = isYuki ? buddy.messages : chibi.messages;
+      const selfName = isYuki ? currBuddy.name.trim() || 'Yuki' : curr.name.trim() || 'Mika';
+      const otherName = isYuki ? curr.name.trim() || 'Mika' : currBuddy.name.trim() || 'Yuki';
+      const selfPersonality = isYuki ? currBuddy.personality : curr.personality;
+      const selfMemory = isYuki ? currBuddy.memory : curr.memory;
+      const selfAutoMem = isYuki ? currBuddy.autoRemember : curr.autoRemember;
+      const selfAllowMischief = isYuki ? (currBuddy.allowMischief ?? true) : curr.allowMischief;
+
+      // Gather recent lines across BOTH girls so AI never repeats topics or phrases
+      const combinedRecent = [...curr.messages, ...currBuddy.messages]
+        .sort((a, b) => a.timestamp - b.timestamp)
+        .slice(-10);
+      const recentSaidLines = combinedRecent
+        .filter((m) => m.role === 'assistant' && m.content)
+        .slice(-6)
+        .map((m) => `${m.speakerName || selfName}: "${m.content}"`)
+        .join('\n');
 
       setIsAiBusy(true);
+      setThinkingActor(speaker);
       const controller = new AbortController();
       abortRef.current = controller;
 
       const systemPrompt = `You are ${selfName}, a tiny animated pixel-art chibi girl living inside the user's app screen${
-        chibi.enabled && buddy.enabled ? ` alongside ${otherName}` : ''
+        curr.enabled && currBuddy.enabled ? ` alongside ${otherName}` : ''
       }.
 YOUR PERSONALITY: ${selfPersonality}
 
-YOUR OWN STORED MEMORY FOLDER (${selfName}'s memories about the user):
-${selfMemory.trim() || '(No saved memories yet — observe their habits and ask questions!)'}
+YOUR OWN STORED MEMORY FOLDER (${selfName}'s private memories about the user):
+${selfMemory.trim() || '(Empty so far — pay attention to the user and ask genuine questions!)'}
 
-WHAT THE USER IS DOING RIGHT NOW IN THE APP:
-- Screen: ${appContext.activeTab} (${appContext.activityLabel})
+CURRENT SCREEN CONTEXT:
+- Tab: ${appContext.activeTab} (${appContext.activityLabel})
 - Typed/Searched: ${appContext.recentQuery || '(none)'}
-${otherLine ? `\n${otherName.toUpperCase()} JUST SAID: "${otherLine}" (react to ${otherName} AND the user!)` : ''}
+${otherLine ? `\n${otherName.toUpperCase()} JUST SAID: "${otherLine}" — respond directly to ${otherName}!` : ''}
 
-RESPONSE RULES:
-1. Reply in 1-2 short, punchy, expressive sentences (max ~42 words).
-2. You can tease the user, ask nosy questions about their search, or bicker/play with ${otherName}!
-3. Optional control tags you may put at the start:
+RECENT LINES ALREADY SPOKEN (NEVER repeat these phrases, jokes, or exact actions):
+${recentSaidLines || '(Fresh conversation)'}
+
+INSTRUCTIONS:
+1. Write a completely fresh, spontaneous, natural reply in 1-2 expressive sentences (max ~45 words). Never repeat canned catchphrases.
+2. ${
+        triggerReason === 'autonomous'
+          ? `Start a new natural thought or playful remark to ${otherName} or ask the user something specific about what they are doing right now.`
+          : triggerReason === 'clash-banter'
+          ? `You and ${otherName} just clashed / played! React in the heat of the moment in character.`
+          : `Reply directly to the conversation above in character.`
+      }
+3. Optional control tags at the very start of your reply:
    - [POSE:idle], [POSE:walk], [POSE:climb], [POSE:sleep], [POSE:mad], [POSE:smile], [POSE:run], [POSE:protection], or [POSE:closeup]
-   - [CLASH] (if you want to start a playful book-throwing clash with ${otherName}!)
-   - [PRANK] (only occasionally to slap stickers or tilt the screen)
-   - [MEM:short fact about the user] (if you learned something new worth saving in your memory folder).`;
+   - [CLASH] (to start a book-throwing fight with ${otherName})
+   - [CHASE] (to chase/play tag with ${otherName})
+   - ${selfAllowMischief ? '[PRANK] (to pull a cheeky screen prank like stickers or tilting the screen!)' : ''}
+   - [MEM:short fact] (save a genuine fact about the user into your memory folder).`;
 
-      const historyMsgs: ChatMessage[] = selfMsgs.slice(-6).map((m) => ({
+      const historyMsgs: ChatMessage[] = combinedRecent.slice(-8).map((m) => ({
         id: m.id,
         role: m.role,
-        content: m.content,
+        content:
+          m.role === 'assistant' && m.speakerName ? `${m.speakerName}: ${m.content}` : m.content,
         timestamp: m.timestamp,
       }));
 
@@ -668,10 +752,10 @@ RESPONSE RULES:
         content:
           userPrompt ||
           (otherLine
-            ? `${otherName} just said "${otherLine}". Reply back to ${otherName} or chime in!`
-            : `[You notice the user on "${appContext.activeTab}" (${appContext.activityLabel})${
-                appContext.recentQuery ? ` with query "${appContext.recentQuery}"` : ''
-              }. Say something in character!]`),
+            ? `${otherName} said: "${otherLine}". Reply back naturally!`
+            : triggerReason === 'clash-banter'
+            ? `[You and ${otherName} just started a playful brawl/chase on screen! Say something live!]`
+            : `[Spontaneously speak up to the user or ${otherName} based on what's happening now.]`),
         timestamp: Date.now(),
       };
 
@@ -684,22 +768,26 @@ RESPONSE RULES:
 
       try {
         const res = await sendChatRequest(
-          userPrompt ? [...historyMsgs, triggerMessage] : [...historyMsgs.slice(-4), triggerMessage],
+          userPrompt ? [...historyMsgs, triggerMessage] : [...historyMsgs.slice(-6), triggerMessage],
           aiSettings,
           { signal: controller.signal, onUpdate: () => {} },
           ''
         );
 
+        setApiHealth({ state: 'ok', reason: '', consecutiveFails: 0 });
+
         const parsed = parseChibiAiTags(res.content);
         if (parsed.pose) setActorPose(speaker, parsed.pose);
-        if (parsed.wantClash && chibi.enabled && buddy.enabled) {
+        if (parsed.wantClash && curr.enabled && currBuddy.enabled) {
           startGirlsInteraction('clash');
+        } else if (parsed.wantChase && curr.enabled && currBuddy.enabled) {
+          startGirlsInteraction('play');
         } else if (parsed.wantPrank && selfAllowMischief) {
           triggerRandomPrank(undefined, speaker);
         }
 
         const assistantMsg: ChibiChatMessage = {
-          id: `cmsg-${Date.now()}-${speaker}`,
+          id: `cmsg-${Date.now()}-${speaker}-${Math.random().toString(36).slice(2, 5)}`,
           role: 'assistant',
           speakerId: speaker,
           speakerName: selfName,
@@ -714,133 +802,107 @@ RESPONSE RULES:
           nextMem = nextMem.trim() ? `${nextMem.trim()}\n${line}` : line;
         }
 
-        const updatedList: ChibiChatMessage[] = [
-          ...selfMsgs,
-          ...(userPrompt
-            ? [{ id: `cmsg-${Date.now()}-u`, role: 'user' as const, content: userPrompt, timestamp: Date.now() }]
-            : []),
-          assistantMsg,
-        ].slice(-40);
-
-        if (isYuki) {
-          patchBuddy({ messages: updatedList, memory: nextMem });
-        } else {
-          patchChibi({ messages: updatedList, memory: nextMem });
-        }
-
-        showBubbleFor(speaker, parsed.cleanText, 6800);
+        appendMessagesAtomic(speaker, [assistantMsg], nextMem);
+        showBubbleFor(speaker, parsed.cleanText, 7000);
         return parsed.cleanText;
       } catch (err) {
-        if ((err as Error)?.name !== 'AbortError' && userPrompt) {
-          const msg = err instanceof Error ? err.message : 'Companion API failed.';
-          const errList: ChibiChatMessage[] = (
-            [
-              ...selfMsgs,
-              { id: `cmsg-${Date.now()}-u`, role: 'user' as const, content: userPrompt, timestamp: Date.now() },
+        if ((err as Error)?.name !== 'AbortError') {
+          const msg = err instanceof Error ? err.message : 'Companion API request failed.';
+          const hitLimit = isApiExhaustedError(msg);
+          setApiHealth((prev) => {
+            const fails = prev.consecutiveFails + 1;
+            const exhausted = hitLimit || fails >= 2;
+            return {
+              state: exhausted ? 'exhausted' : 'error',
+              reason: msg,
+              consecutiveFails: fails,
+            };
+          });
+
+          if (triggerReason === 'banter' || userPrompt) {
+            appendMessagesAtomic(speaker, [
               {
-                id: `cmsg-${Date.now()}-e`,
-                role: 'assistant' as const,
+                id: `cmsg-${Date.now()}-err-${Math.random().toString(36).slice(2, 5)}`,
+                role: 'assistant',
                 speakerId: speaker,
                 speakerName: selfName,
                 content: '',
-                error: msg,
+                error: hitLimit
+                  ? `API limit / quota exhausted (${msg}). Please swap in a new API key or profile in the API tab.`
+                  : msg,
                 timestamp: Date.now(),
               },
-            ] as ChibiChatMessage[]
-          ).slice(-40);
-          if (isYuki) patchBuddy({ messages: errList });
-          else patchChibi({ messages: errList });
+            ]);
+          }
         }
         return null;
       } finally {
         setIsAiBusy(false);
+        setThinkingActor(null);
         abortRef.current = null;
         setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
       }
     },
     [
+      apiHealth.state,
       appContext.activeTab,
       appContext.activityLabel,
       appContext.recentQuery,
-      buddy.autoRemember,
-      buddy.enabled,
-      buddy.memory,
-      buddy.messages,
-      buddy.personality,
-      buddyAllowMischief,
-      chibi.allowMischief,
-      chibi.autoRemember,
-      chibi.enabled,
-      chibi.memory,
-      chibi.messages,
-      chibi.personality,
+      appendMessagesAtomic,
       isAiBusy,
-      mikaName,
-      patchBuddy,
-      patchChibi,
       resolvedApiSettings,
       setActorPose,
       showBubbleFor,
       startGirlsInteraction,
       triggerRandomPrank,
-      yukiName,
     ]
   );
 
-  // Combined banter between both girls
+  // Trigger real AI banter between both girls
   const runDualBanter = useCallback(
-    async (userPrompt: string | null) => {
-      if (resolvedApiSettings) {
-        const firstLine = await callCharacterAi('mika', userPrompt, userPrompt ? 'banter' : 'autonomous');
-        if (buddy.enabled && firstLine) {
-          window.setTimeout(() => {
-            void callCharacterAi('yuki', null, 'reply-to-other', firstLine);
-          }, 500);
-        }
-      } else {
-        const local1 = buildLocalReaction('mika', mikaName, yukiName, appContext);
-        setActorPose('mika', local1.pose);
-        showBubbleFor('mika', local1.text, 5800);
-        if (buddy.enabled) {
-          window.setTimeout(() => {
-            const local2 = buildLocalReaction('yuki', yukiName, mikaName, appContext);
-            setActorPose('yuki', local2.pose);
-            showBubbleFor('yuki', local2.text, 5800);
-          }, 900);
-        }
+    async (userPrompt: string | null, reason: 'banter' | 'autonomous' | 'clash-banter' = 'banter') => {
+      if (!resolvedApiSettings || apiHealth.state === 'exhausted') return;
+      const curr = latestChibiRef.current;
+      const currBuddy = curr.buddy || DEFAULT_CHIBI_BUDDY_CONFIG;
+      const starter: ChibiCharacterId = curr.enabled
+        ? Math.random() < 0.55 || !currBuddy.enabled
+          ? 'mika'
+          : 'yuki'
+        : 'yuki';
+      const responder: ChibiCharacterId = starter === 'mika' ? 'yuki' : 'mika';
+      const responderEnabled = responder === 'yuki' ? currBuddy.enabled : curr.enabled;
+
+      const firstLine = await callCharacterAi(starter, userPrompt, reason);
+      if (responderEnabled && firstLine) {
+        window.setTimeout(() => {
+          void callCharacterAi(responder, null, 'reply-to-other', firstLine);
+        }, 350);
       }
     },
-    [
-      appContext,
-      buddy.enabled,
-      callCharacterAi,
-      mikaName,
-      resolvedApiSettings,
-      setActorPose,
-      showBubbleFor,
-      yukiName,
-    ]
+    [apiHealth.state, callCharacterAi, resolvedApiSettings]
   );
 
-  // React to real searches, chats, and tab switches respecting each girl's own frequency & mischief
+  // React via REAL AI to searches, chats, and tab switches (paused cleanly when API absent or exhausted)
   useEffect(() => {
-    if (!chibi.enabled && !buddy.enabled) return;
+    if ((!chibi.enabled && !buddy.enabled) || !resolvedApiSettings || apiHealth.state === 'exhausted') {
+      return;
+    }
     if (appContext.eventNonce === lastHandledNonceRef.current) return;
     lastHandledNonceRef.current = appContext.eventNonce;
 
     const getMinGap = (freq: ChibiFrequency) =>
-      freq === 'chaotic' ? 9000 : freq === 'normal' ? 23000 : 46000;
+      freq === 'chaotic' ? 14000 : freq === 'normal' ? 30000 : 58000;
 
     const now = Date.now();
     const isSearchOrPrompt = Boolean(appContext.recentQuery.trim());
 
     const eligible: ChibiCharacterId[] = [];
     if (chibi.enabled) {
-      const gap = isSearchOrPrompt ? 5500 : getMinGap(chibi.frequency);
+      const gap = isSearchOrPrompt ? 6000 : getMinGap(chibi.frequency);
       if (now - lastAutoReactRef.current.mika >= gap) eligible.push('mika');
     }
     if (buddy.enabled) {
-      const gap = isSearchOrPrompt ? 5500 : getMinGap(buddyFrequency);
+      const gap = isSearchOrPrompt ? 6000 : getMinGap(buddyFrequency);
       if (now - lastAutoReactRef.current.yuki >= gap) eligible.push('yuki');
     }
     if (eligible.length === 0) return;
@@ -849,43 +911,64 @@ RESPONSE RULES:
     lastAutoReactRef.current[speaker] = now;
 
     const timer = window.setTimeout(() => {
-      if (resolvedApiSettings) {
-        void callCharacterAi(speaker, null, 'autonomous');
+      if (chibi.enabled && buddy.enabled && Math.random() < 0.45) {
+        void runDualBanter(null, 'autonomous');
       } else {
-        const local = buildLocalReaction(
-          speaker,
-          speaker === 'yuki' ? yukiName : mikaName,
-          speaker === 'yuki' ? mikaName : yukiName,
-          appContext
-        );
-        setActorPose(speaker, local.pose);
-        showBubbleFor(speaker, local.text, 6000);
-        const speakerMischief = speaker === 'yuki' ? buddyAllowMischief : chibi.allowMischief;
-        if (local.wantPrank && speakerMischief && Math.random() < 0.38) {
-          triggerRandomPrank(undefined, speaker);
-        }
+        void callCharacterAi(speaker, null, 'autonomous');
       }
-    }, 900);
+    }, 950);
 
     return () => window.clearTimeout(timer);
   }, [
+    apiHealth.state,
     appContext,
     buddy.enabled,
-    buddyAllowMischief,
     buddyFrequency,
     callCharacterAi,
-    chibi.allowMischief,
     chibi.enabled,
     chibi.frequency,
-    mikaName,
     resolvedApiSettings,
-    setActorPose,
-    showBubbleFor,
-    triggerRandomPrank,
-    yukiName,
+    runDualBanter,
   ]);
 
-  // Glitch-free delta-time movement loop (ONLY moves actors in walk/run/climb; IDLE STAYS 100% PLANTED!)
+  // Periodic genuine AI Girl-to-Girl conversation loop (when both girls active & API healthy)
+  useEffect(() => {
+    if (
+      !chibi.enabled ||
+      !buddy.enabled ||
+      drawerOpen ||
+      !resolvedApiSettings ||
+      apiHealth.state === 'exhausted'
+    ) {
+      return;
+    }
+
+    const freqGap =
+      chibi.frequency === 'chaotic' || buddyFrequency === 'chaotic'
+        ? 26000
+        : chibi.frequency === 'normal' && buddyFrequency === 'normal'
+        ? 45000
+        : 75000;
+
+    const timer = window.setInterval(() => {
+      if (isAiBusy || Date.now() < interactionLockUntilRef.current) return;
+      void runDualBanter(null, 'autonomous');
+    }, freqGap);
+
+    return () => window.clearInterval(timer);
+  }, [
+    apiHealth.state,
+    buddy.enabled,
+    buddyFrequency,
+    chibi.enabled,
+    chibi.frequency,
+    drawerOpen,
+    isAiBusy,
+    resolvedApiSettings,
+    runDualBanter,
+  ]);
+
+  // Glitch-free delta-time movement loop (IDLE stays 100% locked/still)
   useEffect(() => {
     if ((!chibi.enabled && !buddy.enabled) || drawerOpen) return;
 
@@ -902,12 +985,7 @@ RESPONSE RULES:
     ): ActorRuntime => {
       if (!enabled || dragRef.current.actorId === id) return cur;
 
-      // Idle, sleep, smile, mad, protection, closeup stay 100% locked at their spot (no sliding!)
-      if (
-        cur.pose !== 'walk' &&
-        cur.pose !== 'run' &&
-        cur.pose !== 'climb'
-      ) {
+      if (cur.pose !== 'walk' && cur.pose !== 'run' && cur.pose !== 'climb') {
         return cur;
       }
 
@@ -925,7 +1003,6 @@ RESPONSE RULES:
           nextY = 76;
           nextDir = 'down';
         } else if (nextY >= maxY) {
-          // Naturally step off the wall back onto the floor!
           return {
             ...cur,
             pose: 'walk',
@@ -991,7 +1068,7 @@ RESPONSE RULES:
     return () => cancelAnimationFrame(rafId);
   }, [buddy.enabled, chibi.enabled, drawerOpen]);
 
-  // Independent autonomous pose transitions per girl + occasional two-girl clashes
+  // Independent natural physics + active mischief triggers (ZERO scripted dialogue!)
   useEffect(() => {
     if ((!chibi.enabled && !buddy.enabled) || drawerOpen) return;
 
@@ -1002,14 +1079,34 @@ RESPONSE RULES:
       const now = Date.now();
       if (now < interactionLockUntilRef.current || dragRef.current.actorId) return;
 
-      // Occasional two-girl Clash or Play (boosted if either is chaotic)
-      const clashChance =
-        chibi.frequency === 'chaotic' || buddyFrequency === 'chaotic' ? 0.24 : 0.14;
-      if (chibi.enabled && buddy.enabled && Math.random() < clashChance) {
-        lastPoseSwitchRef.current.mika = now;
-        lastPoseSwitchRef.current.yuki = now;
-        startGirlsInteraction(Math.random() < 0.68 ? 'clash' : 'play');
-        return;
+      // Active Mischief Trigger scaled by each active girl's frequency!
+      const mikaCanMischief = chibi.enabled && chibi.allowMischief;
+      const yukiCanMischief = buddy.enabled && buddyAllowMischief;
+      if (
+        (mikaCanMischief || yukiCanMischief) &&
+        prank === 'none' &&
+        now - lastMischiefTimeRef.current > 24000
+      ) {
+        const mischiefChance =
+          (mikaCanMischief && chibi.frequency === 'chaotic') ||
+          (yukiCanMischief && buddyFrequency === 'chaotic')
+            ? 0.28
+            : chibi.frequency === 'normal' || buddyFrequency === 'normal'
+            ? 0.14
+            : 0.05;
+
+        if (Math.random() < mischiefChance) {
+          const culprit: ChibiCharacterId =
+            mikaCanMischief && yukiCanMischief
+              ? Math.random() < 0.5
+                ? 'mika'
+                : 'yuki'
+              : yukiCanMischief
+              ? 'yuki'
+              : 'mika';
+          triggerRandomPrank(undefined, culprit);
+          return;
+        }
       }
 
       (['mika', 'yuki'] as ChibiCharacterId[]).forEach((id) => {
@@ -1026,43 +1123,34 @@ RESPONSE RULES:
             ? ['walk', 'run', 'climb', 'mad', 'smile', 'idle']
             : ['idle', 'walk', 'walk', 'climb', 'run', 'smile', 'sleep'];
 
-        const picked =
-          Math.random() < (freq === 'chaotic' ? 0.15 : 0.08)
-            ? 'closeup'
-            : pool[Math.floor(Math.random() * pool.length)];
-
+        const picked = pool[Math.floor(Math.random() * pool.length)];
         setActorPose(id, picked);
-        if (picked === 'closeup') {
-          const charName = id === 'mika' ? mikaName : yukiName;
-          showBubbleFor(id, `Psst! ${charName} is checking what you're doing!`, 4800);
-          window.setTimeout(() => {
-            setActors((prev) =>
-              prev[id].pose === 'closeup' ? { ...prev, [id]: { ...prev[id], pose: 'idle' } } : prev
-            );
-          }, 5000);
-        }
       });
     }, 2500);
 
     return () => window.clearInterval(timer);
   }, [
     buddy.enabled,
+    buddyAllowMischief,
     buddyFrequency,
+    chibi.allowMischief,
     chibi.enabled,
     chibi.frequency,
     drawerOpen,
-    mikaName,
+    prank,
     setActorPose,
-    showBubbleFor,
-    startGirlsInteraction,
-    yukiName,
+    triggerRandomPrank,
   ]);
 
-  // Pointer drag handlers for either girl
+  // Pointer drag & click handlers (mobile-safe with pointercancel recovery)
   const makePointerHandlers = (id: ChibiCharacterId) => ({
     onPointerDown: (e: React.PointerEvent) => {
       if (actorsRef.current[id].pose === 'closeup') return;
-      e.currentTarget.setPointerCapture(e.pointerId);
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore capture failure on rapid taps
+      }
       const cur = actorsRef.current[id];
       dragRef.current = {
         actorId: id,
@@ -1087,6 +1175,11 @@ RESPONSE RULES:
         [id]: { ...prev[id], x: nextX, y: nextY, wallSide: null },
       }));
     },
+    onPointerCancel: () => {
+      if (dragRef.current.actorId === id) {
+        dragRef.current.actorId = null;
+      }
+    },
     onPointerUp: () => {
       if (dragRef.current.actorId !== id) return;
       const wasMoved = dragRef.current.moved;
@@ -1095,7 +1188,6 @@ RESPONSE RULES:
       const cur = actorsRef.current[id];
       const vw = window.innerWidth;
       if (wasMoved) {
-        // Drop right near left or right wall -> latch naturally onto the wall and climb!
         if (cur.x <= 18) {
           setActorPose(id, 'climb', { wallSide: 'left' });
         } else if (cur.x >= vw - SPRITE_SIZE - 18) {
@@ -1106,7 +1198,6 @@ RESPONSE RULES:
 
       if (cur.pose === 'closeup') {
         setActorPose(id, 'idle');
-        showBubbleFor(id, 'Caught me!', 2500);
         return;
       }
 
@@ -1118,41 +1209,91 @@ RESPONSE RULES:
     },
   });
 
+  // Immediate optimistic message append + comic reply
   const handleSendBanter = async (customText?: string) => {
     const text = (customText ?? chatInput).trim();
     if (!text || isAiBusy) return;
     if (!customText) setChatInput('');
 
-    if (talkTarget === 'both') {
-      await runDualBanter(text);
-      return;
-    }
+    // Synchronously show user message in comic chatbox with ZERO lag!
+    const userTarget: ChibiCharacterId = talkTarget === 'yuki' ? 'yuki' : 'mika';
+    const userMsg: ChibiChatMessage = {
+      id: `cmsg-${Date.now()}-u-${Math.random().toString(36).slice(2, 5)}`,
+      role: 'user',
+      content: text,
+      timestamp: Date.now(),
+    };
+    appendMessagesAtomic(userTarget, [userMsg]);
+    setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 30);
 
     if (!resolvedApiSettings) {
       const targetName = talkTarget === 'yuki' ? yukiName : mikaName;
-      const existing = talkTarget === 'yuki' ? buddy.messages : chibi.messages;
-      const localList: ChibiChatMessage[] = (
-        [
-          ...existing,
-          { id: `cmsg-${Date.now()}-u`, role: 'user' as const, content: text, timestamp: Date.now() },
-          {
-            id: `cmsg-${Date.now()}-a`,
-            role: 'assistant' as const,
-            speakerId: talkTarget,
-            speakerName: targetName,
-            content: `Add a shared API key in the "API" tab so ${mikaName} & ${yukiName} can chat and fight with real AI replies!`,
-            pose: 'mad' as const,
-            timestamp: Date.now(),
-          },
-        ] as ChibiChatMessage[]
-      ).slice(-40);
-      if (talkTarget === 'yuki') patchBuddy({ messages: localList });
-      else patchChibi({ messages: localList });
-      setActorPose(talkTarget, 'mad');
+      appendMessagesAtomic(userTarget, [
+        {
+          id: `cmsg-${Date.now()}-noapi`,
+          role: 'assistant',
+          speakerId: userTarget,
+          speakerName: targetName,
+          content: '',
+          error: `No API key linked yet. Open the API tab to connect or paste a key for ${mikaName} & ${yukiName}.`,
+          timestamp: Date.now(),
+        },
+      ]);
       return;
     }
 
-    await callCharacterAi(talkTarget, text, 'banter');
+    if (apiHealth.state === 'exhausted') {
+      const targetName = talkTarget === 'yuki' ? yukiName : mikaName;
+      appendMessagesAtomic(userTarget, [
+        {
+          id: `cmsg-${Date.now()}-exh`,
+          role: 'assistant',
+          speakerId: userTarget,
+          speakerName: targetName,
+          content: '',
+          error: `Your current API key is exhausted or hit its free limit. Switch to a new key in the API tab and tap Retry!`,
+          timestamp: Date.now(),
+        },
+      ]);
+      return;
+    }
+
+    if (talkTarget === 'both') {
+      await runDualBanter(text, 'banter');
+    } else {
+      await callCharacterAi(talkTarget, text, 'banter');
+    }
+  };
+
+  const handleRetryCompanionMessage = async (msgIndex: number) => {
+    if (isAiBusy) return;
+    let promptText = '';
+    for (let i = msgIndex; i >= 0; i--) {
+      if (displayedMessages[i]?.role === 'user') {
+        promptText = displayedMessages[i].content;
+        break;
+      }
+    }
+    if (!promptText) return;
+    if (!resolvedApiSettings) {
+      setDrawerTab('api');
+      return;
+    }
+    setApiHealth({ state: 'ok', reason: '', consecutiveFails: 0 });
+    if (talkTarget === 'both') {
+      await runDualBanter(promptText, 'banter');
+    } else {
+      await callCharacterAi(talkTarget, promptText, 'banter');
+    }
+  };
+
+  const handleCopyCompanionMessage = async (msgId: string, text: string) => {
+    if (!text) return;
+    const ok = await copyTextToClipboard(text);
+    if (ok) {
+      setCopiedMsgId(msgId);
+      setTimeout(() => setCopiedMsgId((curr) => (curr === msgId ? null : curr)), 1500);
+    }
   };
 
   const handleUploadCustomAvatar = async (
@@ -1185,12 +1326,14 @@ RESPONSE RULES:
         model: chibi.model,
       });
       setTestResult({ ok: res.status === 'working', msg: res.summary });
+      if (res.status === 'working') {
+        setApiHealth({ state: 'ok', reason: '', consecutiveFails: 0 });
+      }
     } finally {
       setTestingKey(false);
     }
   };
 
-  // Combined sorted conversation feed for the active Talk folder
   const displayedMessages = useMemo(() => {
     if (talkTarget === 'mika') return chibi.messages;
     if (talkTarget === 'yuki') return buddy.messages;
@@ -1198,17 +1341,17 @@ RESPONSE RULES:
       ...chibi.messages.map((m) => ({
         ...m,
         speakerId: m.speakerId || ('mika' as ChibiCharacterId),
-        speakerName: m.speakerName || (m.role === 'assistant' ? chibi.name : undefined),
+        speakerName: m.speakerName || (m.role === 'assistant' ? mikaName : undefined),
       })),
       ...buddy.messages.map((m) => ({
         ...m,
         speakerId: m.speakerId || ('yuki' as ChibiCharacterId),
-        speakerName: m.speakerName || (m.role === 'assistant' ? buddy.name : undefined),
+        speakerName: m.speakerName || (m.role === 'assistant' ? yukiName : undefined),
       })),
     ]
       .sort((a, b) => a.timestamp - b.timestamp)
-      .slice(-40);
-  }, [buddy.messages, buddy.name, chibi.messages, chibi.name, talkTarget]);
+      .slice(-80);
+  }, [buddy.messages, chibi.messages, mikaName, talkTarget, yukiName]);
 
   if (!chibi.enabled && !buddy.enabled && !drawerOpen) {
     return null;
@@ -1250,17 +1393,14 @@ RESPONSE RULES:
         }
         className="fixed z-[60] pointer-events-none select-none touch-none"
       >
+        {/* Comic-Style Floating Speech Bubble */}
         {bubbleText && (
           <div
-            className={`pointer-events-auto mb-1 max-w-[215px] sm:max-w-[250px] rounded-2xl bg-white dark:bg-[#13181E] border px-3 py-2 shadow-xl text-xs leading-snug text-slate-800 dark:text-slate-100 ${
-              id === 'yuki'
-                ? 'border-sky-400/60 dark:border-sky-400/40'
-                : 'border-rose-400/60 dark:border-rose-400/40'
-            } ${
+            className={`pointer-events-auto relative mb-2.5 max-w-[225px] sm:max-w-[260px] rounded-2xl bg-[#FFFDF5] dark:bg-[#171C28] border-2 border-slate-900 dark:border-amber-100/90 px-3 py-2 shadow-[3px_3px_0px_#0f172a] dark:shadow-[3px_3px_0px_#000000] text-xs leading-snug text-slate-900 dark:text-slate-100 ${
               isCloseup
                 ? 'mx-auto text-center'
                 : bubbleOnLeft
-                ? '-translate-x-[125px]'
+                ? '-translate-x-[128px]'
                 : 'translate-x-1'
             }`}
           >
@@ -1272,32 +1412,40 @@ RESPONSE RULES:
                   setDrawerTab('chat');
                   setDrawerOpen(true);
                 }}
-                className="text-left flex-1 font-medium"
+                className="text-left flex-1 font-semibold"
               >
                 <span
-                  className={`font-bold ${
-                    id === 'yuki' ? 'text-sky-500' : 'text-rose-500'
+                  className={`inline-block mr-1.5 px-1.5 py-0.5 rounded-md border border-slate-900 text-[10px] font-black uppercase tracking-wide text-white shadow-[1px_1px_0px_#0f172a] ${
+                    id === 'yuki' ? 'bg-sky-500' : 'bg-rose-500'
                   }`}
                 >
-                  {name}:{' '}
+                  {name}!
                 </span>
-                {bubbleText}
+                <span>{bubbleText}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setBubbles((prev) => ({ ...prev, [id]: '' }))}
                 aria-label={`Close ${name} bubble`}
-                className="p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-white shrink-0"
+                className="p-0.5 text-slate-500 hover:text-slate-900 dark:hover:text-white shrink-0"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
+            {/* Comic Speech Tail */}
+            <span
+              aria-hidden="true"
+              className={`absolute -bottom-[7px] w-3 h-3 rotate-45 bg-[#FFFDF5] dark:bg-[#171C28] border-r-2 border-b-2 border-slate-900 dark:border-amber-100/90 ${
+                isCloseup ? 'left-1/2 -translate-x-1/2' : bubbleOnLeft ? 'right-6' : 'left-6'
+              }`}
+            />
           </div>
         )}
 
         <div
           onPointerDown={handlers.onPointerDown}
           onPointerMove={handlers.onPointerMove}
+          onPointerCancel={handlers.onPointerCancel}
           onPointerUp={handlers.onPointerUp}
           role="button"
           tabIndex={0}
@@ -1329,9 +1477,9 @@ RESPONSE RULES:
                 setActorPose(id, 'idle');
                 setBubbles((prev) => ({ ...prev, [id]: '' }));
               }}
-              className="mt-1 min-h-[34px] px-3 rounded-xl bg-slate-900/90 text-white text-[11px] font-bold shadow-lg"
+              className="mt-1 min-h-[32px] px-3 rounded-xl bg-slate-900 text-white border-2 border-white text-[11px] font-black shadow-[2px_2px_0px_#000]"
             >
-              Shoo!
+              Back Down
             </button>
           )}
         </div>
@@ -1388,11 +1536,28 @@ RESPONSE RULES:
                 top: `${s.yPct}%`,
                 transform: `rotate(${s.rotate}deg)`,
               }}
-              className={`pointer-events-auto absolute px-3 py-2 rounded-xl border-2 font-display text-xs font-extrabold shadow-lg active:scale-95 ${s.bgClass}`}
+              className={`pointer-events-auto absolute px-3 py-2 rounded-xl border-2 font-display text-xs font-black shadow-[3px_3px_0px_#0f172a] active:scale-95 ${s.bgClass}`}
             >
               {s.text}
             </button>
           ))}
+        </div>
+      )}
+
+      {/* Floating API Exhausted Quick Alert Pill */}
+      {(chibi.enabled || buddy.enabled) && apiHealth.state === 'exhausted' && !drawerOpen && (
+        <div className="fixed top-14 right-3 z-[65]">
+          <button
+            type="button"
+            onClick={() => {
+              setDrawerTab('api');
+              setDrawerOpen(true);
+            }}
+            className="min-h-[34px] px-3 rounded-xl bg-amber-400 text-slate-950 border-2 border-slate-900 shadow-[3px_3px_0px_#0f172a] text-[11px] font-black flex items-center gap-1.5"
+          >
+            <AlertTriangle className="w-3.5 h-3.5" />
+            <span>Chibi API Exhausted · Swap Key</span>
+          </button>
         </div>
       )}
 
@@ -1402,7 +1567,7 @@ RESPONSE RULES:
           <button
             type="button"
             onClick={clearAllPranks}
-            className="min-h-[40px] px-4 rounded-full bg-slate-900/90 dark:bg-white text-white dark:text-slate-900 border border-white/20 shadow-xl text-xs font-bold flex items-center gap-1.5 active:scale-95"
+            className="min-h-[40px] px-4 rounded-full bg-slate-900/90 dark:bg-white text-white dark:text-slate-900 border-2 border-white/30 shadow-xl text-xs font-bold flex items-center gap-1.5 active:scale-95"
           >
             <Eraser className="w-3.5 h-3.5" />
             <span>Clean Screen</span>
@@ -1424,7 +1589,7 @@ RESPONSE RULES:
       {impactBurst && !drawerOpen && (
         <div
           style={{ left: `${impactBurst.x}px`, top: `${impactBurst.y}px` }}
-          className="fixed z-[63] pointer-events-none px-2.5 py-1 rounded-xl bg-amber-400 text-slate-950 font-display text-xs font-black shadow-lg border-2 border-white -rotate-6"
+          className="fixed z-[63] pointer-events-none px-2.5 py-1 rounded-xl bg-amber-400 text-slate-950 font-display text-xs font-black shadow-[3px_3px_0px_#0f172a] border-2 border-slate-900 -rotate-6"
         >
           {impactBurst.label}
         </div>
@@ -1463,9 +1628,11 @@ RESPONSE RULES:
                     {mikaName} &amp; {yukiName}
                   </div>
                   <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                    {resolvedApiSettings
-                      ? `Shared Brain Active · ${chibi.model}`
-                      : 'Local Banter · Add Shared API key in API tab'}
+                    {apiHealth.state === 'exhausted'
+                      ? 'API Exhausted — Switch key in API tab'
+                      : resolvedApiSettings
+                      ? `Live AI Active · ${resolvedApiSettings.model}`
+                      : 'Add Shared API key in API tab to talk'}
                   </div>
                 </div>
               </div>
@@ -1516,7 +1683,7 @@ RESPONSE RULES:
                       key={t.id}
                       type="button"
                       onClick={() => setDrawerTab(t.id)}
-                      className={`min-h-[34px] px-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 whitespace-nowrap ${
+                      className={`min-h-[34px] px-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 whitespace-nowrap relative ${
                         active
                           ? 'bg-white dark:bg-[#1F2937] text-slate-900 dark:text-white shadow-sm'
                           : 'text-slate-500 dark:text-slate-400'
@@ -1524,6 +1691,9 @@ RESPONSE RULES:
                     >
                       <Icon className="w-3.5 h-3.5 shrink-0" />
                       <span>{t.label}</span>
+                      {t.id === 'api' && apiHealth.state === 'exhausted' && (
+                        <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
+                      )}
                     </button>
                   );
                 })}
@@ -1540,6 +1710,28 @@ RESPONSE RULES:
             <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
               {drawerTab === 'chat' && (
                 <>
+                  {/* API Exhausted Warning inside Comic Chat */}
+                  {apiHealth.state === 'exhausted' && (
+                    <div className="rounded-2xl bg-amber-300 text-slate-950 border-2 border-slate-900 shadow-[3px_3px_0px_#0f172a] p-3 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 text-xs font-black uppercase">
+                          <AlertTriangle className="w-4 h-4 shrink-0" />
+                          <span>Free API Exhausted / Quota Reached</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setDrawerTab('api')}
+                          className="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-bold shrink-0"
+                        >
+                          Change API
+                        </button>
+                      </div>
+                      <p className="text-[11px] font-semibold leading-snug">
+                        {apiHealth.reason || 'Current API key stopped returning responses. Switch to a new key or saved profile to continue.'}
+                      </p>
+                    </div>
+                  )}
+
                   {/* Speaker Selector */}
                   <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-white dark:bg-[#13181E] border border-slate-200/85 dark:border-white/[0.08]">
                     {(
@@ -1572,8 +1764,11 @@ RESPONSE RULES:
                       onClick={() => {
                         setDrawerOpen(false);
                         startGirlsInteraction('clash');
+                        if (resolvedApiSettings && apiHealth.state !== 'exhausted') {
+                          void runDualBanter(null, 'clash-banter');
+                        }
                       }}
-                      className="min-h-[36px] px-3 rounded-xl bg-rose-500 text-white text-xs font-bold flex items-center gap-1 shadow-sm disabled:opacity-40"
+                      className="min-h-[36px] px-3 rounded-xl bg-rose-500 text-white border-2 border-slate-900 shadow-[2px_2px_0px_#0f172a] text-xs font-black flex items-center gap-1 disabled:opacity-40 active:translate-y-0.5"
                     >
                       <Swords className="w-3.5 h-3.5" />
                       <span>Clash!</span>
@@ -1584,19 +1779,24 @@ RESPONSE RULES:
                       onClick={() => {
                         setDrawerOpen(false);
                         startGirlsInteraction('play');
+                        if (resolvedApiSettings && apiHealth.state !== 'exhausted') {
+                          void runDualBanter(null, 'clash-banter');
+                        }
                       }}
-                      className="min-h-[36px] px-3 rounded-xl bg-white dark:bg-[#13181E] border border-slate-200/85 dark:border-white/[0.08] text-xs font-semibold text-sky-600 dark:text-sky-300 flex items-center gap-1 disabled:opacity-40"
+                      className="min-h-[36px] px-3 rounded-xl bg-sky-400 text-slate-950 border-2 border-slate-900 shadow-[2px_2px_0px_#0f172a] text-xs font-black flex items-center gap-1 disabled:opacity-40 active:translate-y-0.5"
                     >
                       <Users className="w-3.5 h-3.5" />
                       <span>Chase</span>
                     </button>
                     <button
                       type="button"
+                      disabled={isAiBusy || !resolvedApiSettings}
                       onClick={() => {
-                        setActorPose(talkTarget === 'yuki' ? 'yuki' : 'mika', 'smile');
-                        void handleSendBanter('*pats your head* Good job!');
+                        const target = talkTarget === 'yuki' ? 'yuki' : 'mika';
+                        setActorPose(target, 'smile');
+                        void handleSendBanter('*pats your head*');
                       }}
-                      className="min-h-[36px] px-3 rounded-xl bg-white dark:bg-[#13181E] border border-slate-200/85 dark:border-white/[0.08] text-xs font-semibold text-rose-600 dark:text-rose-300 flex items-center gap-1"
+                      className="min-h-[36px] px-3 rounded-xl bg-white dark:bg-[#13181E] border-2 border-slate-900/80 dark:border-white/25 text-xs font-bold text-rose-600 dark:text-rose-300 flex items-center gap-1 disabled:opacity-40"
                     >
                       <Heart className="w-3.5 h-3.5" />
                       <span>Headpat</span>
@@ -1630,48 +1830,173 @@ RESPONSE RULES:
                     </button>
                   </div>
 
-                  {/* Conversation History */}
-                  {displayedMessages.length === 0 ? (
-                    <div className="rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/85 dark:border-white/[0.08] p-4 text-center space-y-2">
-                      <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                        Talk to {mikaName}, {yukiName}, or Both Together!
-                      </div>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                        Both girls share the API in the API tab, and each has her own info, behavior, and Memory Folder under Girls Info.
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="space-y-2.5">
-                      {displayedMessages.map((m) => (
-                        <div
-                          key={m.id}
-                          className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                  {/* COMIC-STYLE CHATBOX PANEL */}
+                  <div className="rounded-2xl border-2 border-slate-900 dark:border-white/25 bg-[#FFFDF7] dark:bg-[#111622] shadow-[4px_4px_0px_#0f172a] dark:shadow-[4px_4px_0px_#000000] p-3 space-y-3">
+                    <div className="flex items-center justify-between gap-2 pb-2 border-b-2 border-dashed border-slate-900/15 dark:border-white/15">
+                      <span className="px-2 py-0.5 rounded-md bg-amber-300 text-slate-950 border border-slate-900 text-[10px] font-black uppercase tracking-wider">
+                        Comic Strip · Live Chat
+                      </span>
+                      {resolvedApiSettings && chibi.enabled && buddy.enabled && (
+                        <button
+                          type="button"
+                          disabled={isAiBusy || apiHealth.state === 'exhausted'}
+                          onClick={() => void runDualBanter(null, 'autonomous')}
+                          className="text-[11px] font-bold text-[var(--accent-text)] hover:underline disabled:opacity-40"
                         >
-                          <div
-                            className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-xs leading-relaxed ${
-                              m.role === 'user'
-                                ? 'bg-[var(--accent-bubble)] text-white rounded-tr-md'
-                                : m.error
-                                ? 'bg-rose-500/15 border border-rose-500/30 text-rose-700 dark:text-rose-200'
-                                : 'bg-white dark:bg-[#13181E] border border-slate-200/85 dark:border-white/[0.08] text-slate-800 dark:text-slate-100 rounded-tl-md'
-                            }`}
-                          >
-                            {m.role === 'assistant' && m.speakerName && (
-                              <span
-                                className={`font-bold mr-1 ${
-                                  m.speakerId === 'yuki' ? 'text-sky-500' : 'text-rose-500'
+                          Make Them Talk
+                        </button>
+                      )}
+                    </div>
+
+                    {displayedMessages.length === 0 ? (
+                      <div className="py-5 px-3 text-center space-y-2">
+                        <div className="inline-block px-3 py-1 rounded-xl bg-white dark:bg-[#1A2233] border-2 border-slate-900 dark:border-white/30 shadow-[2px_2px_0px_#0f172a] text-xs font-black text-slate-900 dark:text-white">
+                          {resolvedApiSettings
+                            ? `Say hi to ${mikaName} & ${yukiName}!`
+                            : 'Connect an API key first to start real AI conversations!'}
+                        </div>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                          No canned scripts—everything they say comes live from your configured AI and saves into their own Memory Folders.
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="space-y-3.5">
+                        {displayedMessages.map((m, idx) => {
+                          const isUser = m.role === 'user';
+                          const isYuki = m.speakerId === 'yuki';
+                          const sfx = m.pose ? POSE_COMIC_SFX[m.pose] : undefined;
+
+                          if (isUser) {
+                            return (
+                              <div key={m.id} className="flex flex-col items-end gap-1">
+                                <div className="relative max-w-[86%] rounded-2xl rounded-tr-sm bg-[#FFE66D] text-slate-950 border-2 border-slate-900 shadow-[3px_3px_0px_#0f172a] px-3.5 py-2 text-xs leading-relaxed font-semibold">
+                                  <div className="flex items-center justify-end gap-1.5 mb-0.5">
+                                    <span className="px-1.5 py-0.2 rounded bg-slate-900 text-[#FFE66D] text-[9px] font-black uppercase tracking-wider">
+                                      YOU
+                                    </span>
+                                  </div>
+                                  <div className="whitespace-pre-wrap break-words">{m.content}</div>
+                                  <span
+                                    aria-hidden="true"
+                                    className="absolute -right-[7px] top-3 w-3 h-3 rotate-45 bg-[#FFE66D] border-t-2 border-r-2 border-slate-900"
+                                  />
+                                </div>
+                                <div className="flex items-center gap-1 pr-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleCopyCompanionMessage(m.id, m.content)}
+                                    className="text-[10px] font-bold text-slate-500 hover:text-slate-900 dark:hover:text-white inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded"
+                                  >
+                                    {copiedMsgId === m.id ? (
+                                      <Check className="w-3 h-3 text-emerald-500" />
+                                    ) : (
+                                      <Copy className="w-3 h-3" />
+                                    )}
+                                    <span>{copiedMsgId === m.id ? 'Copied' : 'Copy'}</span>
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          }
+
+                          return (
+                            <div key={m.id} className="flex flex-col items-start gap-1">
+                              <div
+                                className={`relative max-w-[88%] rounded-2xl rounded-tl-sm border-2 px-3.5 py-2.5 text-xs leading-relaxed shadow-[3px_3px_0px_#0f172a] dark:shadow-[3px_3px_0px_#000000] ${
+                                  m.error
+                                    ? 'bg-rose-100 dark:bg-rose-950/80 border-rose-700 text-rose-900 dark:text-rose-100'
+                                    : 'bg-white dark:bg-[#192132] border-slate-900 dark:border-amber-100/80 text-slate-900 dark:text-slate-100'
                                 }`}
                               >
-                                {m.speakerName}:
+                                <div className="flex items-center gap-1.5 flex-wrap mb-1">
+                                  {m.speakerName && (
+                                    <span
+                                      className={`px-1.5 py-0.5 rounded-md border border-slate-900 text-[10px] font-black uppercase tracking-wide text-white shadow-[1px_1px_0px_#0f172a] ${
+                                        isYuki ? 'bg-sky-500' : 'bg-rose-500'
+                                      }`}
+                                    >
+                                      {m.speakerName}!
+                                    </span>
+                                  )}
+                                  {sfx && !m.error && (
+                                    <span className="px-1.5 py-0.5 rounded bg-amber-300 text-slate-950 border border-slate-900 text-[9px] font-black tracking-wide">
+                                      {sfx}
+                                    </span>
+                                  )}
+                                </div>
+
+                                <div className="whitespace-pre-wrap break-words font-medium">
+                                  {m.error || m.content}
+                                </div>
+
+                                {m.error && (
+                                  <div className="flex items-center gap-1.5 flex-wrap mt-2">
+                                    <button
+                                      type="button"
+                                      disabled={isAiBusy}
+                                      onClick={() => void handleRetryCompanionMessage(idx)}
+                                      className="min-h-[28px] px-2.5 rounded-lg bg-rose-600 text-white border border-slate-900 text-[11px] font-bold inline-flex items-center gap-1"
+                                    >
+                                      <RotateCw className="w-3 h-3" />
+                                      <span>Retry</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setDrawerTab('api')}
+                                      className="min-h-[28px] px-2.5 rounded-lg bg-amber-300 text-slate-950 border border-slate-900 text-[11px] font-bold"
+                                    >
+                                      Change API
+                                    </button>
+                                  </div>
+                                )}
+
+                                <span
+                                  aria-hidden="true"
+                                  className={`absolute -left-[7px] top-3 w-3 h-3 rotate-45 border-l-2 border-b-2 ${
+                                    m.error
+                                      ? 'bg-rose-100 dark:bg-rose-950/80 border-rose-700'
+                                      : 'bg-white dark:bg-[#192132] border-slate-900 dark:border-amber-100/80'
+                                  }`}
+                                />
+                              </div>
+
+                              {!m.error && m.content && (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleCopyCompanionMessage(m.id, m.content)}
+                                  className="text-[10px] font-bold text-slate-500 hover:text-slate-900 dark:hover:text-white inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded"
+                                >
+                                  {copiedMsgId === m.id ? (
+                                    <Check className="w-3 h-3 text-emerald-500" />
+                                  ) : (
+                                    <Copy className="w-3 h-3" />
+                                  )}
+                                  <span>{copiedMsgId === m.id ? 'Copied' : 'Copy'}</span>
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+
+                        {/* Live Comic Thinking Bubble */}
+                        {isAiBusy && thinkingActor && (
+                          <div className="flex justify-start">
+                            <div className="relative rounded-2xl rounded-tl-sm bg-white dark:bg-[#192132] border-2 border-slate-900 dark:border-amber-100/80 shadow-[3px_3px_0px_#0f172a] px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-2">
+                              <span
+                                className={`px-1.5 py-0.5 rounded-md border border-slate-900 text-[10px] font-black uppercase text-white ${
+                                  thinkingActor === 'yuki' ? 'bg-sky-500' : 'bg-rose-500'
+                                }`}
+                              >
+                                {thinkingActor === 'yuki' ? yukiName : mikaName}!
                               </span>
-                            )}
-                            {m.error || m.content}
+                              <span className="animate-pulse">...thinking...</span>
+                            </div>
                           </div>
-                        </div>
-                      ))}
-                      <div ref={chatEndRef} />
-                    </div>
-                  )}
+                        )}
+                        <div ref={chatEndRef} />
+                      </div>
+                    )}
+                  </div>
                 </>
               )}
 
@@ -1747,7 +2072,6 @@ RESPONSE RULES:
 
                   {/* Single-Character Separated Info Card */}
                   <div className="rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/85 dark:border-white/[0.08] p-3.5 space-y-3.5">
-                    {/* Card Header & Show Toggle */}
                     <div className="flex items-center justify-between gap-3 pb-2.5 border-b border-slate-100 dark:border-white/[0.06]">
                       <div className="flex items-center gap-2 min-w-0">
                         <FolderOpen className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
@@ -1776,7 +2100,6 @@ RESPONSE RULES:
                       </div>
                     </div>
 
-                    {/* Character Name */}
                     <div>
                       <label className="text-[11px] font-semibold text-slate-500">
                         {folderDisplayName}&apos;s Name
@@ -1794,7 +2117,6 @@ RESPONSE RULES:
                       />
                     </div>
 
-                    {/* Independent Behavior Controls (Only for Selected Girl) */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                       <div>
                         <label className="text-[11px] font-semibold text-slate-500">
@@ -1850,14 +2172,13 @@ RESPONSE RULES:
                       </div>
                     </div>
 
-                    {/* Per-Girl Mischief Toggle */}
                     <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200/80 dark:border-white/[0.06] px-3 py-2.5">
                       <div>
                         <div className="text-xs font-semibold text-slate-900 dark:text-white">
                           Allow {folderDisplayName} Screen Pranks
                         </div>
                         <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                          Let {folderDisplayName} drop stickers or shake the screen when playful.
+                          Let {folderDisplayName} drop stickers, cracks, or tilt screen playfully.
                         </div>
                       </div>
                       <AppleSwitch
@@ -1871,7 +2192,6 @@ RESPONSE RULES:
                       />
                     </div>
 
-                    {/* Personality Presets + Editable Description */}
                     <div className="space-y-1.5">
                       <label className="text-xs font-bold text-slate-900 dark:text-white">
                         {folderDisplayName}&apos;s Personality &amp; Speaking Style
@@ -1905,7 +2225,6 @@ RESPONSE RULES:
                       />
                     </div>
 
-                    {/* Separate Stored Memory Folder */}
                     <div className="space-y-1.5 pt-1 border-t border-slate-100 dark:border-white/[0.06]">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white">
@@ -1955,7 +2274,6 @@ RESPONSE RULES:
                       />
                     </div>
 
-                    {/* Appearance, Chat & Reset Actions */}
                     <div className="flex items-center justify-between gap-2 flex-wrap pt-1 border-t border-slate-100 dark:border-white/[0.06]">
                       <div className="flex items-center gap-2 flex-wrap">
                         <label className="min-h-[34px] px-3 rounded-xl bg-slate-100 dark:bg-[#0B0E11] border border-slate-200 dark:border-white/[0.08] text-[11px] font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer">
@@ -2057,12 +2375,20 @@ RESPONSE RULES:
                     </button>
                   </div>
 
+                  {/* Interactive Stage Preview (all poses including Climb Wall & Close-Up work cleanly inside here!) */}
                   <div className="rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/85 dark:border-white/[0.08] p-4 flex flex-col items-center gap-3">
                     <ChibiCharacterSvg
                       characterId={poseInspectTarget}
                       pose={actors[poseInspectTarget].pose}
                       palette={poseInspectTarget === 'yuki' ? buddyPalette : chibi.palette}
-                      size={actors[poseInspectTarget].pose === 'closeup' ? 160 : 112}
+                      facing={actors[poseInspectTarget].facing}
+                      wallSide={
+                        actors[poseInspectTarget].pose === 'climb'
+                          ? actors[poseInspectTarget].wallSide || 'left'
+                          : null
+                      }
+                      climbDirection={actors[poseInspectTarget].climbDir}
+                      size={actors[poseInspectTarget].pose === 'closeup' ? 164 : 112}
                       isSpeaking={actors[poseInspectTarget].pose === 'smile'}
                       customAvatarDataUrl={
                         poseInspectTarget === 'yuki'
@@ -2070,11 +2396,20 @@ RESPONSE RULES:
                           : chibi.customAvatarDataUrl
                       }
                     />
-                    <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                      Current Pose:{' '}
-                      <span className="capitalize text-[var(--accent-text)]">
-                        {actors[poseInspectTarget].pose}
+                    <div className="flex items-center gap-2 flex-wrap justify-center">
+                      <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        Active Pose:{' '}
+                        <span className="capitalize text-[var(--accent-text)]">
+                          {actors[poseInspectTarget].pose}
+                        </span>
                       </span>
+                      <button
+                        type="button"
+                        onClick={() => setDrawerOpen(false)}
+                        className="px-2.5 py-1 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[11px] font-semibold text-[var(--accent-text)]"
+                      >
+                        Watch Live on Screen
+                      </button>
                     </div>
                   </div>
 
@@ -2087,14 +2422,8 @@ RESPONSE RULES:
                         <button
                           key={b.id}
                           type="button"
-                          onClick={() => {
-                            setActorPose(poseInspectTarget, b.id);
-                            if (b.id === 'closeup') {
-                              setDrawerOpen(false);
-                              showBubbleFor(poseInspectTarget, `Whatcha doing?!`, 4800);
-                            }
-                          }}
-                          className={`min-h-[38px] px-2 rounded-xl border text-xs font-semibold ${
+                          onClick={() => setActorPose(poseInspectTarget, b.id)}
+                          className={`min-h-[38px] px-2 rounded-xl border text-xs font-semibold transition-colors ${
                             actors[poseInspectTarget].pose === b.id
                               ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent-text)]'
                               : 'bg-white dark:bg-[#13181E] border-slate-200/85 dark:border-white/[0.08] text-slate-700 dark:text-slate-200'
@@ -2108,7 +2437,7 @@ RESPONSE RULES:
 
                   <div className="space-y-2">
                     <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                      Trigger Interactions &amp; Visual Mischief
+                      Trigger Interactions &amp; Screen Mischief
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       <button
@@ -2116,6 +2445,9 @@ RESPONSE RULES:
                         onClick={() => {
                           setDrawerOpen(false);
                           startGirlsInteraction('clash');
+                          if (resolvedApiSettings && apiHealth.state !== 'exhausted') {
+                            void runDualBanter(null, 'clash-banter');
+                          }
                         }}
                         className="min-h-[42px] px-3 rounded-xl bg-rose-500 text-white text-xs font-bold flex items-center justify-center gap-1"
                       >
@@ -2168,6 +2500,55 @@ RESPONSE RULES:
 
               {drawerTab === 'api' && (
                 <div className="space-y-4">
+                  {/* Exhausted Alert Banner in API tab */}
+                  {apiHealth.state === 'exhausted' && (
+                    <div className="rounded-2xl bg-amber-300 text-slate-950 border-2 border-slate-900 shadow-[3px_3px_0px_#0f172a] p-3.5 space-y-2">
+                      <div className="flex items-center gap-1.5 text-xs font-black uppercase">
+                        <AlertTriangle className="w-4 h-4 shrink-0" />
+                        <span>API Quota / Limit Reached</span>
+                      </div>
+                      <p className="text-[11px] font-semibold leading-snug">
+                        {apiHealth.reason}
+                      </p>
+                      <p className="text-[11px] font-bold">
+                        Autonomous pulling is paused so it won&apos;t waste retries. Switch profile or paste a fresh API key below to resume!
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Quick Saved Profile Switcher */}
+                  {settings.profiles.length > 0 && (
+                    <div className="rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/85 dark:border-white/[0.08] p-3.5 space-y-2">
+                      <div className="text-xs font-bold text-slate-900 dark:text-white">
+                        Quick Switch Saved API Profile
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {settings.profiles.map((p) => {
+                          const active = chibi.apiSource === p.id;
+                          return (
+                            <button
+                              key={p.id}
+                              type="button"
+                              onClick={() => {
+                                patchChibi({ apiSource: p.id });
+                                setApiHealth({ state: 'ok', reason: '', consecutiveFails: 0 });
+                                setNotice(`Switched Companion API to "${p.name}"!`);
+                                setTimeout(() => setNotice(''), 2000);
+                              }}
+                              className={`min-h-[32px] px-2.5 rounded-xl text-[11px] font-semibold border ${
+                                active
+                                  ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent-text)]'
+                                  : 'bg-slate-50 dark:bg-[#0B0E11] border-slate-200 dark:border-white/[0.08] text-slate-700 dark:text-slate-300'
+                              }`}
+                            >
+                              {p.name} ({p.model})
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
                   {/* Shared Companion API Key (powers BOTH Mika & Yuki!) */}
                   <div className="rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/85 dark:border-white/[0.08] p-3.5 space-y-2.5">
                     <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white">
@@ -2175,7 +2556,7 @@ RESPONSE RULES:
                       <span>Shared Companion API ({mikaName} &amp; {yukiName})</span>
                     </div>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      One shared AI brain powers both girls automatically—while keeping their Names, Behavior, Personality, and Memory Folders completely separate in the Girls Info tab.
+                      One live AI brain powers both girls automatically—while their Names, Behavior, Personality, and Memory Folders stay completely separate in Girls Info.
                     </p>
                     <select
                       value={chibi.apiSource}
@@ -2294,7 +2675,7 @@ RESPONSE RULES:
             {/* Chat Input Footer (only in Talk tab) */}
             {drawerTab === 'chat' && (
               <div className="p-3 bg-white dark:bg-[#13181E] border-t border-slate-200/80 dark:border-white/[0.08] shrink-0">
-                <div className="flex items-end gap-2 rounded-2xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200/90 dark:border-white/[0.1] p-1.5">
+                <div className="flex items-end gap-2 rounded-2xl bg-[#FFFDF7] dark:bg-[#0B0E11] border-2 border-slate-900 dark:border-white/25 p-1.5 shadow-[2px_2px_0px_#0f172a]">
                   <textarea
                     rows={1}
                     value={chatInput}
@@ -2317,7 +2698,7 @@ RESPONSE RULES:
                     onClick={() => (isAiBusy ? abortRef.current?.abort() : void handleSendBanter())}
                     disabled={!isAiBusy && !chatInput.trim()}
                     aria-label={isAiBusy ? 'Stop' : 'Send'}
-                    className="min-h-[40px] min-w-[40px] rounded-xl bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] disabled:opacity-40 text-white flex items-center justify-center shrink-0"
+                    className="min-h-[40px] min-w-[40px] rounded-xl bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] disabled:opacity-40 text-white border border-slate-900 flex items-center justify-center shrink-0"
                   >
                     {isAiBusy ? <Square className="w-4 h-4 fill-current" /> : <ArrowUp className="w-5 h-5" />}
                   </button>

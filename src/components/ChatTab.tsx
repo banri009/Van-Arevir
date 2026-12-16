@@ -17,6 +17,7 @@ import {
   Globe,
   History,
   MoreHorizontal,
+  Package,
   PanelLeftClose,
   PanelLeftOpen,
   Pencil,
@@ -66,6 +67,7 @@ interface ChatTabProps {
   onOpenAttachSheet: () => void;
   onOpenExportModal: () => void;
   onOpenBuilder: () => void;
+  onOpenApkStudio: () => void;
   onOpenJanitorMaker: () => void;
   onOpenSettings: () => void;
 }
@@ -171,7 +173,7 @@ const MessageRow: React.FC<MessageRowProps> = memo(
       const attachments = msg.attachments || [];
       const images = attachments.filter((a) => a.kind === 'image');
       const codeOrJsonOrPdf = attachments.filter(
-        (a) => a.kind === 'json' || a.kind === 'code' || a.kind === 'pdf'
+        (a) => a.kind === 'json' || a.kind === 'code' || a.kind === 'pdf' || a.kind === 'apk'
       );
       const excels = attachments.filter((a) => a.kind === 'excel');
       const links = attachments.filter((a) => a.kind === 'link');
@@ -378,7 +380,9 @@ const MessageRow: React.FC<MessageRowProps> = memo(
                   title={att.name}
                   content={att.content || ''}
                   language={
-                    att.kind === 'pdf'
+                    att.kind === 'apk'
+                      ? 'xml'
+                      : att.kind === 'pdf'
                       ? 'pdf'
                       : att.kind === 'json'
                       ? 'json'
@@ -801,6 +805,7 @@ export const ChatTab: React.FC<ChatTabProps> = memo(
     onOpenAttachSheet,
     onOpenExportModal,
     onOpenBuilder,
+    onOpenApkStudio,
     onOpenJanitorMaker,
     onOpenSettings,
   }) => {
@@ -1087,6 +1092,18 @@ export const ChatTab: React.FC<ChatTabProps> = memo(
                       >
                         <Sparkles className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
                         <span className="flex-1">App Builder &amp; Preview</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHeaderMenuOpen(false);
+                          onOpenApkStudio();
+                        }}
+                        className="w-full min-h-[42px] px-3 rounded-xl hover:bg-slate-100 dark:hover:bg-white/[0.06] text-left text-xs font-medium text-slate-800 dark:text-slate-100 flex items-center gap-2.5 transition-colors"
+                      >
+                        <Package className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
+                        <span className="flex-1">APK Viewer &amp; Editor</span>
                       </button>
 
                       <button

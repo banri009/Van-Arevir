@@ -8,12 +8,14 @@ import {
   FileText,
   Globe,
   Image as ImageIcon,
+  Package,
   Paperclip,
   Plus,
   Search,
   X,
 } from 'lucide-react';
 import { InternetImageResult, MessageAttachment } from '../types/chat';
+import { parseApkFile } from '../utils/apkParser';
 import {
   compressImageFile,
   detectJsonString,
@@ -29,6 +31,7 @@ interface AttachSheetProps {
   open: boolean;
   onClose: () => void;
   onAttach: (attachment: MessageAttachment) => void;
+  onOpenApkStudio?: (file?: File) => void;
   recentPhotos: MessageAttachment[];
   initialFocusImages?: boolean;
 }
@@ -44,15 +47,17 @@ export const AttachSheet: React.FC<AttachSheetProps> = ({
   open,
   onClose,
   onAttach,
+  onOpenApkStudio,
   recentPhotos,
 }) => {
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const apkRef = useRef<HTMLInputElement>(null);
 
   const [linkInput, setLinkInput] = useState('');
   const [loadingLink, setLoadingLink] = useState(false);
-  const [parsingDoc, setParsingDoc] = useState<'' | 'pdf' | 'excel' | 'image'>('');
+  const [parsingDoc, setParsingDoc] = useState<'' | 'pdf' | 'excel' | 'image' | 'apk'>('');
   const [imageQuery, setImageQuery] = useState('');
   const [searchingImages, setSearchingImages] = useState(false);
   const [internetImages, setInternetImages] = useState<InternetImageResult[]>([]);
@@ -136,6 +141,29 @@ export const AttachSheet: React.FC<AttachSheetProps> = ({
               sheetCount: extracted.sheetCount,
               totalRows: extracted.totalRows,
               sheets: extracted.sheets,
+            },
+          });
+        } else if (/\.(apk|xapk|apkm)$/i.test(lower)) {
+          setParsingDoc('apk');
+          const parsedApk = await parseApkFile(file, file.name);
+          onAttach({
+            id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            kind: 'apk',
+            name: file.name,
+            content: parsedApk.summaryText,
+            sizeBytes: file.size,
+            lineCount: parsedApk.summaryText.split('\n').length,
+            apkMeta: {
+              packageName: parsedApk.manifest.packageName,
+              appLabel: parsedApk.manifest.appLabel,
+              versionName: parsedApk.manifest.versionName,
+              versionCode: parsedApk.manifest.versionCode,
+              minSdkVersion: parsedApk.manifest.minSdkVersion,
+              targetSdkVersion: parsedApk.manifest.targetSdkVersion,
+              framework: parsedApk.framework,
+              fileCount: parsedApk.entries.length,
+              permissionsCount: parsedApk.manifest.permissions.length,
+              nativeAbis: parsedApk.nativeAbis,
             },
           });
         } else {
@@ -354,7 +382,9 @@ export const AttachSheet: React.FC<AttachSheetProps> = ({
                     ? 'Reading PDF...'
                     : parsingDoc === 'excel'
                     ? 'Reading Excel...'
-                    : 'Excel / PDF / JSON'}
+                    : parsingDoc === 'apk'
+                    ? 'Reading APK...'
+                    : 'Files / APK / PDF'}
                 </span>
               </button>
             </div>
@@ -378,10 +408,24 @@ export const AttachSheet: React.FC<AttachSheetProps> = ({
             <input
               ref={fileRef}
               type="file"
-              accept=".xlsx,.xls,.xlsm,.xlsb,.ods,.json,.pdf,.ts,.tsx,.js,.jsx,.py,.txt,.log,.md,.csv,.xml,.yaml,.yml,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+              accept=".apk,.xapk,.apkm,.xlsx,.xls,.xlsm,.xlsb,.ods,.json,.pdf,.ts,.tsx,.js,.jsx,.py,.txt,.log,.md,.csv,.xml,.yaml,.yml,application/vnd.android.package-archive,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
               multiple
               className="hidden"
               onChange={handleCodeFilePick}
+            />
+            <input
+              ref={apkRef}
+              type="file"
+              accept=".apk,.xapk,.apkm,.zip,application/vnd.android.package-archive"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file && onOpenApkStudio) {
+                  onOpenApkStudio(file);
+                  onClose();
+                }
+              }}
             />
 
             {/* Search & Suggest Internet Pictures */}
@@ -532,11 +576,31 @@ export const AttachSheet: React.FC<AttachSheetProps> = ({
                       Import local file
                     </div>
                     <div className="text-xs text-slate-500 dark:text-slate-400 font-mono truncate">
-                      .xlsx, .xls, .pdf, .json, .csv, .ts, .py, .txt
+                      .apk, .xlsx, .pdf, .json, .csv, .ts, .py, .txt
                     </div>
                   </div>
                   <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
                 </button>
+                {onOpenApkStudio && (
+                  <button
+                    type="button"
+                    onClick={() => apkRef.current?.click()}
+                    className="w-full min-h-[56px] px-3.5 py-3 flex items-center gap-3 text-left hover:bg-slate-100 dark:hover:bg-white/[0.04] transition-colors"
+                  >
+                    <div className="w-9 h-9 rounded-xl bg-white dark:bg-white/[0.06] border border-slate-200/70 dark:border-transparent flex items-center justify-center text-[var(--accent-text)] shrink-0 shadow-xs">
+                      <Package className="w-4 h-4" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                        Open .APK in APK Viewer &amp; Editor
+                      </div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400 font-mono truncate">
+                        Inspect manifest, swap icons, tweak assets &amp; repack
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setShowManualPaste((s) => !s)}

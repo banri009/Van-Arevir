@@ -27,6 +27,7 @@ export type AccentColorId =
   | 'amber'
   | 'graphite'
   | 'cyberpunk'
+  | 'doom'
   | 'aurora'
   | 'violet'
   | 'sunset';
@@ -217,9 +218,22 @@ export interface ExcelMeta {
   sheets: ExcelSheetSummary[];
 }
 
+export interface ApkAttachmentMeta {
+  packageName: string;
+  appLabel: string;
+  versionName: string;
+  versionCode: string;
+  minSdkVersion: string;
+  targetSdkVersion: string;
+  framework: string;
+  fileCount: number;
+  permissionsCount: number;
+  nativeAbis: string[];
+}
+
 export interface MessageAttachment {
   id: string;
-  kind: 'image' | 'json' | 'code' | 'link' | 'pdf' | 'excel' | 'websearch';
+  kind: 'image' | 'json' | 'code' | 'link' | 'pdf' | 'excel' | 'websearch' | 'apk';
   name: string;
   mimeType?: string;
   dataUrl?: string;
@@ -230,6 +244,7 @@ export interface MessageAttachment {
   isPasted?: boolean;
   linkMeta?: LinkPreviewMeta;
   excelMeta?: ExcelMeta;
+  apkMeta?: ApkAttachmentMeta;
   searchResults?: WebSearchResult[];
 }
 
@@ -256,7 +271,7 @@ export interface Conversation {
   messages: ChatMessage[];
 }
 
-export type AppTab = 'chat' | 'chats' | 'builder' | 'janitor' | 'settings';
+export type AppTab = 'chat' | 'chats' | 'builder' | 'apk' | 'janitor' | 'settings';
 
 export interface BuilderMessage {
   id: string;

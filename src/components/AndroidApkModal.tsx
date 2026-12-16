@@ -1,15 +1,20 @@
 import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { CheckCircle2, Download, FileArchive, X } from 'lucide-react';
+import { CheckCircle2, Download, FileArchive, Package, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { downloadAndroidApkProjectZip } from '../utils/exportUtils';
 
 interface AndroidApkModalProps {
   open: boolean;
   onClose: () => void;
+  onOpenApkStudio?: () => void;
 }
 
-export const AndroidApkModal: React.FC<AndroidApkModalProps> = ({ open, onClose }) => {
+export const AndroidApkModal: React.FC<AndroidApkModalProps> = ({
+  open,
+  onClose,
+  onOpenApkStudio,
+}) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [downloadingZip, setDownloadingZip] = useState(false);
   const [doneMsg, setDoneMsg] = useState('');
@@ -143,6 +148,28 @@ export const AndroidApkModal: React.FC<AndroidApkModalProps> = ({ open, onClose 
                   </span>
                 </button>
               </div>
+
+              {onOpenApkStudio && (
+                <div className="rounded-2xl bg-slate-50 dark:bg-[#1A2129] border border-slate-200/85 dark:border-white/[0.08] p-4">
+                  <div className="text-sm font-semibold text-slate-900 dark:text-white mb-1">
+                    3. Inspect or Tweak an Existing .APK
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed mb-3">
+                    Open any <span className="font-mono text-slate-800 dark:text-slate-200">.apk</span> file to decode its manifest, swap icons, edit assets with AI, and repack it.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenApkStudio();
+                    }}
+                    className="w-full min-h-[46px] rounded-xl bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] text-[var(--accent-on-solid)] text-sm font-medium flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <Package className="w-4 h-4" />
+                    <span>Open APK Viewer &amp; Editor</span>
+                  </button>
+                </div>
+              )}
             </div>
           </motion.div>
         </div>

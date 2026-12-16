@@ -9,6 +9,7 @@ import {
   Globe,
   Mic,
   MicOff,
+  Package,
   Plus,
   Square,
   X,
@@ -519,6 +520,8 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
                           referrerPolicy="no-referrer"
                           className="w-7 h-7 rounded-lg object-cover shrink-0"
                         />
+                      ) : att.kind === 'apk' ? (
+                        <Package className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
                       ) : att.kind === 'excel' ? (
                         <FileSpreadsheet className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
                       ) : att.kind === 'pdf' ? (
@@ -534,7 +537,11 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
                         <div className="text-xs text-slate-800 dark:text-slate-200 truncate font-mono">
                           {att.name}
                         </div>
-                        {att.kind === 'excel' && att.excelMeta ? (
+                        {att.kind === 'apk' && att.apkMeta ? (
+                          <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono truncate">
+                            {att.apkMeta.packageName || att.apkMeta.framework} · v{att.apkMeta.versionName || '?'} · {att.apkMeta.fileCount} files
+                          </div>
+                        ) : att.kind === 'excel' && att.excelMeta ? (
                           <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono truncate">
                             {att.excelMeta.sheetCount} sheets · {att.excelMeta.totalRows} rows
                           </div>

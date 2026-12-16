@@ -1,4 +1,4 @@
-import React, { memo } from 'react';
+import React, { memo, useEffect, useId, useState } from 'react';
 import { motion } from 'motion/react';
 
 export type SmileyAvatarMode = 'idle' | 'thinking' | 'hero';
@@ -10,17 +10,187 @@ interface ArevirSmileyAvatarProps {
 }
 
 const SIZE_MAP = {
-  xs: { box: 'w-7 h-7 rounded-xl', svg: 'w-4.5 h-4.5' },
-  sm: { box: 'w-7 h-7 rounded-xl', svg: 'w-4.5 h-4.5' },
-  md: { box: 'w-9 h-9 rounded-xl', svg: 'w-5.5 h-5.5' },
-  lg: { box: 'w-16 h-16 rounded-2xl', svg: 'w-10 h-10' },
+  xs: { box: 'w-7 h-7 rounded-xl', svg: 'w-4.5 h-4.5', doomSvg: 'w-5.5 h-5.5' },
+  sm: { box: 'w-7 h-7 rounded-xl', svg: 'w-4.5 h-4.5', doomSvg: 'w-5.5 h-5.5' },
+  md: { box: 'w-9 h-9 rounded-xl', svg: 'w-5.5 h-5.5', doomSvg: 'w-7 h-7' },
+  lg: { box: 'w-16 h-16 rounded-2xl', svg: 'w-10 h-10', doomSvg: 'w-13 h-13' },
 } as const;
 
 export const ArevirSmileyAvatar: React.FC<ArevirSmileyAvatarProps> = memo(
   ({ mode = 'idle', size = 'sm', className = '' }) => {
+    const uid = useId().replace(/:/g, '');
+    const [isDoomTheme, setIsDoomTheme] = useState<boolean>(() =>
+      typeof document !== 'undefined'
+        ? document.documentElement.dataset.accent === 'doom'
+        : false
+    );
+
+    useEffect(() => {
+      if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return;
+      const root = document.documentElement;
+      setIsDoomTheme(root.dataset.accent === 'doom');
+      const observer = new MutationObserver(() => {
+        setIsDoomTheme(root.dataset.accent === 'doom');
+      });
+      observer.observe(root, { attributes: true, attributeFilter: ['data-accent'] });
+      return () => observer.disconnect();
+    }, []);
+
     const dims = SIZE_MAP[size];
     const isThinking = mode === 'thinking';
     const isHero = mode === 'hero';
+
+    if (isDoomTheme) {
+      const steelId = `doom-steel-${uid}`;
+      const cloakId = `doom-cloak-${uid}`;
+      const eyeGlowId = `doom-eye-glow-${uid}`;
+
+      return (
+        <motion.div
+          initial={false}
+          animate={
+            isThinking
+              ? { scale: [1, 1.06, 1] }
+              : isHero
+              ? { y: [0, -3, 0] }
+              : { scale: 1 }
+          }
+          transition={
+            isThinking
+              ? { duration: 1.8, repeat: Infinity, ease: 'easeInOut' }
+              : isHero
+              ? { duration: 3.6, repeat: Infinity, ease: 'easeInOut' }
+              : { duration: 0.25 }
+          }
+          style={{
+            boxShadow: isThinking
+              ? '0 0 18px rgba(74, 222, 128, 0.55), inset 0 1px 0 rgba(226, 232, 240, 0.22)'
+              : isHero
+              ? '0 12px 32px rgba(34, 197, 94, 0.42), inset 0 1px 0 rgba(226, 232, 240, 0.22)'
+              : '0 2px 12px rgba(34, 197, 94, 0.25), inset 0 1px 0 rgba(226, 232, 240, 0.16)',
+          }}
+          className={`relative inline-flex items-center justify-center shrink-0 select-none overflow-hidden ${dims.box} bg-gradient-to-b from-[#13291b] to-[#0a120e] border border-emerald-500/45 ${className}`}
+          aria-hidden="true"
+        >
+          {isThinking && (
+            <motion.span
+              animate={{ opacity: [0.35, 0.95, 0.35], scale: [0.95, 1.06, 0.95] }}
+              transition={{ duration: 1.3, repeat: Infinity, ease: 'easeInOut' }}
+              className="absolute inset-0 rounded-[inherit] border border-emerald-400/70 pointer-events-none"
+            />
+          )}
+
+          <svg viewBox="0 0 32 32" fill="none" className={dims.doomSvg}>
+            <defs>
+              <linearGradient id={cloakId} x1="16" y1="2" x2="16" y2="31" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#166534" />
+                <stop offset="65%" stopColor="#14532d" />
+                <stop offset="100%" stopColor="#052e16" />
+              </linearGradient>
+              <linearGradient id={steelId} x1="9" y1="8" x2="23" y2="27" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#e2e8f0" />
+                <stop offset="48%" stopColor="#94a3b8" />
+                <stop offset="100%" stopColor="#475569" />
+              </linearGradient>
+              <filter id={eyeGlowId} x="-50%" y="-50%" width="200%" height="200%">
+                <feGaussianBlur stdDeviation={isThinking ? '1.35' : '0.65'} result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+            </defs>
+
+            {/* Cloak of Doom outer hood & cape shoulders */}
+            <path
+              d="M3.5 30C3.8 23.2 5.4 18.2 7.2 13.5C8.5 6.8 11.4 3 16 2.5C20.6 3 23.5 6.8 24.8 13.5C26.6 18.2 28.2 23.2 28.5 30Z"
+              fill={`url(#${cloakId})`}
+              stroke="#22c55e"
+              strokeOpacity={isThinking ? 0.85 : 0.48}
+              strokeWidth="1.1"
+              strokeLinejoin="round"
+            />
+
+            {/* Deep inner hood cowl shadow */}
+            <path
+              d="M7.6 25.5C7.8 18.4 8.8 9.2 16 6.2C23.2 9.2 24.2 18.4 24.4 25.5C22.4 28.2 19.6 29.4 16 29.4C12.4 29.4 9.6 28.2 7.6 25.5Z"
+              fill="#050807"
+            />
+
+            {/* Armored steel mask plate */}
+            <path
+              d="M10.2 12.2C10.5 9.6 12.8 8.2 16 8.2C19.2 8.2 21.5 9.6 21.8 12.2L22.2 19.6C22.1 22.8 19.7 26.2 16 27.1C12.3 26.2 9.9 22.8 9.8 19.6Z"
+              fill={`url(#${steelId})`}
+              stroke="#cbd5e1"
+              strokeOpacity="0.6"
+              strokeWidth="0.7"
+              strokeLinejoin="round"
+            />
+
+            {/* Brow ridge & nose armor facets */}
+            <path
+              d="M10.4 13.4L14.5 14.8L16 14.1L17.5 14.8L21.6 13.4"
+              stroke="#1e293b"
+              strokeWidth="1.15"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M16 9V19.6M13.6 19.8L16 21L18.4 19.8"
+              stroke="#334155"
+              strokeOpacity="0.75"
+              strokeWidth="0.9"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+
+            {/* Jawline & chin rivets */}
+            <circle cx="11.6" cy="21.4" r="0.55" fill="#1e293b" />
+            <circle cx="20.4" cy="21.4" r="0.55" fill="#1e293b" />
+            <line x1="13.5" y1="22.8" x2="18.5" y2="22.8" stroke="#1e293b" strokeWidth="0.85" strokeLinecap="round" />
+            <line x1="14.2" y1="24.4" x2="17.8" y2="24.4" stroke="#1e293b" strokeWidth="0.85" strokeLinecap="round" />
+
+            {/* Dark armored eye sockets */}
+            <path d="M11.2 14.9L14.6 15.8L14.1 17.3L11.4 16.7Z" fill="#050807" />
+            <path d="M20.8 14.9L17.4 15.8L17.9 17.3L20.6 16.7Z" fill="#050807" />
+
+            {/* Glowing Arcane Eyes — flare brightly when Thinking / Loading */}
+            <motion.g
+              filter={`url(#${eyeGlowId})`}
+              animate={
+                isThinking
+                  ? {
+                      opacity: [0.55, 1, 0.7, 1, 0.55],
+                      scale: [0.92, 1.18, 1.0, 1.2, 0.92],
+                    }
+                  : {
+                      opacity: [0.78, 1, 0.78],
+                    }
+              }
+              transition={
+                isThinking
+                  ? { duration: 1.15, repeat: Infinity, ease: 'easeInOut' }
+                  : { duration: 3.2, repeat: Infinity, ease: 'easeInOut' }
+              }
+              style={{ transformOrigin: '16px 16px' }}
+            >
+              <path
+                d="M11.8 15.4L14.2 16.05L13.85 16.85L11.85 16.4Z"
+                fill={isThinking ? '#bbf7d0' : '#4ade80'}
+              />
+              <path
+                d="M20.2 15.4L17.8 16.05L18.15 16.85L20.15 16.4Z"
+                fill={isThinking ? '#bbf7d0' : '#4ade80'}
+              />
+            </motion.g>
+
+            {/* Cloak clasp pins near collar */}
+            <circle cx="9.1" cy="25.6" r="1.15" fill="#94a3b8" stroke="#1e293b" strokeWidth="0.6" />
+            <circle cx="22.9" cy="25.6" r="1.15" fill="#94a3b8" stroke="#1e293b" strokeWidth="0.6" />
+          </svg>
+        </motion.div>
+      );
+    }
 
     return (
       <motion.div
