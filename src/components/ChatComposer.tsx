@@ -378,7 +378,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
     };
 
     return (
-      <div className="px-3 sm:px-6 pb-3 pt-2 pb-safe bg-[#F5F6F8]/95 dark:bg-[#0B0E11]/95 backdrop-blur-xl border-t border-slate-200/80 dark:border-white/[0.06] relative shrink-0">
+      <div className="px-3 sm:px-6 pb-3 pt-4 pb-safe bg-gradient-to-t from-[#F5F6F8] via-[#F5F6F8]/95 to-transparent dark:from-[#0B0E11] dark:via-[#0B0E11]/95 relative shrink-0">
         <div className="max-w-3xl mx-auto">
           {voiceError && (
             <div className="mb-2 flex items-center justify-between rounded-xl bg-amber-500/15 border border-amber-500/30 px-3 py-1.5 text-xs text-amber-800 dark:text-amber-200">
@@ -645,7 +645,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
           </div>
 
           {/* Input Pill Bar */}
-          <div className="flex items-end gap-1.5 rounded-[26px] bg-white dark:bg-[#13181E] border border-slate-200/90 dark:border-white/[0.1] p-1.5 focus-within:border-[var(--accent-border)] transition-colors apple-card">
+          <div className="flex items-end gap-1.5 rounded-[26px] bg-white dark:bg-[#13181E] border border-slate-200/90 dark:border-white/[0.1] p-1.5 shadow-[0_8px_28px_rgba(15,23,42,0.08)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.42)] focus-within:border-[var(--accent-border)] transition-all apple-card">
             <button
               type="button"
               onClick={onOpenAttachSheet}

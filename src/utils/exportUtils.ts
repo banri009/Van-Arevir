@@ -1,5 +1,6 @@
 import JSZip from 'jszip';
-import { Conversation } from '../types/chat';
+import { AppSettings, Conversation } from '../types/chat';
+import { createFullAppBackup } from './storage';
 
 function triggerDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
@@ -52,6 +53,18 @@ export function exportAllConversationsAsJson(conversations: Conversation[]): voi
   triggerDownload(
     new Blob([json], { type: 'application/json;charset=utf-8' }),
     `arevirvan-ai-backup-${new Date().toISOString().slice(0, 10)}.json`
+  );
+}
+
+export function exportFullAppBackupAsJson(
+  conversations: Conversation[],
+  settings: AppSettings
+): void {
+  const backup = createFullAppBackup(conversations, settings);
+  const json = JSON.stringify(backup, null, 2);
+  triggerDownload(
+    new Blob([json], { type: 'application/json;charset=utf-8' }),
+    `arevirvan-full-backup-${new Date().toISOString().slice(0, 10)}.json`
   );
 }
 

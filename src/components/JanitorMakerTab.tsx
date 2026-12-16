@@ -15,6 +15,7 @@ import {
   Globe,
   Loader2,
   MessageSquare,
+  Palette,
   Pencil,
   Play,
   Plus,
@@ -62,6 +63,7 @@ import {
   loadJanitorDrafts,
   saveJanitorDrafts,
 } from '../utils/storage';
+import { JanitorBioDesigner } from './JanitorBioDesigner';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { RunningCatBadge } from './RunningCatBadge';
 
@@ -71,7 +73,7 @@ interface JanitorMakerTabProps {
   onOpenSettings: () => void;
 }
 
-type MakerSubTab = 'builder' | 'reviewer' | 'saved' | 'tester';
+type MakerSubTab = 'builder' | 'designer' | 'reviewer' | 'saved' | 'tester';
 
 const FIELD_DOM_ID: Record<JanitorFieldKey, string> = {
   title: 'jbot-title',
@@ -1117,7 +1119,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
   if (!activeDraft) return null;
 
   return (
-    <div className="flex flex-col h-full bg-[#F5F6F8] dark:bg-[#0B0E11] text-slate-900 dark:text-slate-100 transition-colors duration-200">
+    <div className="flex flex-col h-full min-w-0 w-full overflow-hidden bg-[#F5F6F8] dark:bg-[#0B0E11] text-slate-900 dark:text-slate-100 transition-colors duration-200">
       {/* Top Bar */}
       <header className="sticky top-0 z-20 px-3 sm:px-6 pt-safe bg-white/88 dark:bg-[#0B0E11]/95 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/[0.06] shrink-0">
         <div className="min-h-[56px] py-2 flex items-center justify-between gap-2 max-w-5xl mx-auto">
@@ -1266,6 +1268,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
           {(
             [
               { id: 'builder', label: 'Bot Builder', icon: Pencil },
+              { id: 'designer', label: 'Bio Design', icon: Palette },
               {
                 id: 'reviewer',
                 label: activeReviewReport
@@ -2872,6 +2875,16 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {/* SUB-TAB 5: BIO & CSS DESIGNER */}
+      {subTab === 'designer' && (
+        <JanitorBioDesigner
+          draft={activeDraft}
+          settings={settings}
+          onPatchDraft={patchActiveDraft}
+          onOpenSettings={onOpenSettings}
+        />
       )}
     </div>
   );

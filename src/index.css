@@ -99,6 +99,50 @@
     --accent-on-solid: #ffffff;
   }
 
+  :root[data-accent="cyberpunk"] {
+    --accent-solid: #0891b2;
+    --accent-hover: #0e7490;
+    --accent-soft: rgba(6, 182, 212, 0.12);
+    --accent-border: rgba(236, 72, 153, 0.38);
+    --accent-text: #0e7490;
+    --accent-bubble: #0e7490;
+    --accent-glow: rgba(236, 72, 153, 0.26);
+    --accent-on-solid: #ffffff;
+  }
+
+  :root[data-accent="aurora"] {
+    --accent-solid: #0284c7;
+    --accent-hover: #0369a1;
+    --accent-soft: rgba(14, 165, 233, 0.12);
+    --accent-border: rgba(14, 165, 233, 0.32);
+    --accent-text: #0369a1;
+    --accent-bubble: #0284c7;
+    --accent-glow: rgba(14, 165, 233, 0.24);
+    --accent-on-solid: #ffffff;
+  }
+
+  :root[data-accent="violet"] {
+    --accent-solid: #7c3aed;
+    --accent-hover: #6d28d9;
+    --accent-soft: rgba(124, 58, 237, 0.11);
+    --accent-border: rgba(124, 58, 237, 0.32);
+    --accent-text: #6d28d9;
+    --accent-bubble: #6d28d9;
+    --accent-glow: rgba(124, 58, 237, 0.24);
+    --accent-on-solid: #ffffff;
+  }
+
+  :root[data-accent="sunset"] {
+    --accent-solid: #ea580c;
+    --accent-hover: #c2410c;
+    --accent-soft: rgba(234, 88, 12, 0.11);
+    --accent-border: rgba(234, 88, 12, 0.32);
+    --accent-text: #c2410c;
+    --accent-bubble: #c24105;
+    --accent-glow: rgba(234, 88, 12, 0.22);
+    --accent-on-solid: #ffffff;
+  }
+
   /* Color Options — Dark Mode */
   :root.dark[data-accent="blue"] {
     --accent-solid: #0a84ff;
@@ -155,6 +199,54 @@
     --accent-on-solid: #ffffff;
   }
 
+  :root.dark[data-accent="cyberpunk"] {
+    --bg-canvas: #07080f;
+    --bg-surface: #0e111d;
+    --bg-elevated: #171c2e;
+    --border-hairline: rgba(34, 211, 238, 0.16);
+    --accent-solid: #0891b2;
+    --accent-hover: #06b6d4;
+    --accent-soft: rgba(34, 211, 238, 0.15);
+    --accent-border: rgba(244, 63, 148, 0.45);
+    --accent-text: #22d3ee;
+    --accent-bubble: #0e7490;
+    --accent-glow: rgba(236, 72, 153, 0.34);
+    --accent-on-solid: #ffffff;
+  }
+
+  :root.dark[data-accent="aurora"] {
+    --accent-solid: #0284c7;
+    --accent-hover: #0ea5e9;
+    --accent-soft: rgba(56, 189, 248, 0.15);
+    --accent-border: rgba(56, 189, 248, 0.38);
+    --accent-text: #38bdf8;
+    --accent-bubble: #0369a1;
+    --accent-glow: rgba(56, 189, 248, 0.3);
+    --accent-on-solid: #ffffff;
+  }
+
+  :root.dark[data-accent="violet"] {
+    --accent-solid: #7c3aed;
+    --accent-hover: #8b5cf6;
+    --accent-soft: rgba(139, 92, 246, 0.16);
+    --accent-border: rgba(167, 139, 250, 0.4);
+    --accent-text: #c4b5fd;
+    --accent-bubble: #5b21b6;
+    --accent-glow: rgba(139, 92, 246, 0.32);
+    --accent-on-solid: #ffffff;
+  }
+
+  :root.dark[data-accent="sunset"] {
+    --accent-solid: #ea580c;
+    --accent-hover: #f97316;
+    --accent-soft: rgba(249, 115, 22, 0.15);
+    --accent-border: rgba(251, 146, 60, 0.38);
+    --accent-text: #fdba74;
+    --accent-bubble: #9a3412;
+    --accent-glow: rgba(249, 115, 22, 0.28);
+    --accent-on-solid: #ffffff;
+  }
+
   html,
   body {
     height: 100%;
@@ -174,6 +266,7 @@
   h3,
   .font-display {
     font-family: 'Outfit', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    text-wrap: balance;
   }
 
   code,
@@ -221,12 +314,20 @@
   background: rgba(100, 116, 139, 0.45);
 }
 
-/* Apple-style soft elevation cards in light mode */
+/* Apple-style soft elevation cards & subtle Cyberpunk neon rim */
 .apple-card {
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
 }
 .dark .apple-card {
-  box-shadow: none;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset;
+}
+:root.dark[data-accent="cyberpunk"] .apple-card {
+  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.08), 0 8px 24px -12px rgba(236, 72, 153, 0.22);
+}
+
+/* Subtle hero ambient glow matching selected theme */
+.ambient-hero-glow {
+  background: radial-gradient(circle at 50% 45%, var(--accent-glow), transparent 68%);
 }
 
 /* Off-screen layout/paint skipping for long conversations */
@@ -234,6 +335,70 @@
   content-visibility: auto;
   contain-intrinsic-size: auto 180px;
 }
+
+/* Chibi Companion Poses & Playful Mischief Keyframes (compositor-only) */
+@keyframes chibi-walk-bob {
+  0%, 100% { transform: translateY(0px) rotate(-1.5deg); }
+  50% { transform: translateY(-4px) rotate(1.5deg); }
+}
+
+@keyframes chibi-run-dash {
+  0%, 100% { transform: translateY(0px) skewX(-6deg) rotate(4deg); }
+  50% { transform: translateY(-6px) skewX(-9deg) rotate(7deg); }
+}
+
+@keyframes chibi-climb-step {
+  0%, 100% { transform: translateY(0px) rotate(-4deg); }
+  50% { transform: translateY(-5px) rotate(4deg); }
+}
+
+@keyframes chibi-sleep-breathe {
+  0%, 100% { transform: scaleY(1) translateY(0px); }
+  50% { transform: scaleY(0.96) translateY(1.5px); }
+}
+
+@keyframes chibi-mad-stomp {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  25% { transform: translateY(-4px) rotate(-4deg); }
+  75% { transform: translateY(-2px) rotate(4deg); }
+}
+
+@keyframes chibi-smile-bounce {
+  0%, 100% { transform: translateY(0px) scale(1); }
+  50% { transform: translateY(-6px) scale(1.03); }
+}
+
+@keyframes chibi-closeup-pop {
+  0% { transform: scale(0.55) translateY(30px); opacity: 0.2; }
+  65% { transform: scale(1.04) translateY(-4px); opacity: 1; }
+  100% { transform: scale(1) translateY(0px); opacity: 1; }
+}
+
+@keyframes chibi-zzz-float {
+  0% { transform: translate(0, 4px) scale(0.75); opacity: 0; }
+  35% { opacity: 1; }
+  100% { transform: translate(8px, -16px) scale(1.1); opacity: 0; }
+}
+
+@keyframes chibi-screen-shake {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  20% { transform: translate3d(-4px, 2px, 0) rotate(-0.7deg); }
+  40% { transform: translate3d(4px, -2px, 0) rotate(0.7deg); }
+  60% { transform: translate3d(-3px, -1px, 0) rotate(-0.4deg); }
+  80% { transform: translate3d(3px, 2px, 0) rotate(0.4deg); }
+}
+
+.chibi-anim-walk { animation: chibi-walk-bob 0.55s ease-in-out infinite; }
+.chibi-anim-run { animation: chibi-run-dash 0.32s ease-in-out infinite; }
+.chibi-anim-climb { animation: chibi-climb-step 0.52s ease-in-out infinite; }
+.chibi-anim-sleep { animation: chibi-sleep-breathe 2.4s ease-in-out infinite; }
+.chibi-anim-mad { animation: chibi-mad-stomp 0.36s ease-in-out infinite; }
+.chibi-anim-smile { animation: chibi-smile-bounce 0.72s ease-in-out infinite; }
+.chibi-anim-closeup { animation: chibi-closeup-pop 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.chibi-zzz-1 { animation: chibi-zzz-float 2.2s ease-out infinite; }
+.chibi-zzz-2 { animation: chibi-zzz-float 2.2s ease-out 0.9s infinite; }
+.chibi-prank-shake { animation: chibi-screen-shake 0.45s ease-in-out 2; }
+.chibi-prank-tilt { transform: rotate(-1.35deg) scale(0.99); transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1); }
 
 /* Reduced motion support */
 @media (prefers-reduced-motion: reduce) {

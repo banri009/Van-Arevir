@@ -1,7 +1,12 @@
 import {
   ApiProfile,
   AppSettings,
+  BuilderProject,
+  ChibiBuddyConfig,
+  ChibiColorPalette,
+  ChibiCompanionConfig,
   Conversation,
+  JanitorBioDesignMode,
   JanitorBotDraft,
   ModelOption,
   PromptPreset,
@@ -11,6 +16,7 @@ import {
 const SETTINGS_KEY = 'arevirvan_ai_settings_v1';
 const CONVERSATIONS_FALLBACK_KEY = 'arevirvan_ai_conversations_fallback_v1';
 const JANITOR_DRAFTS_KEY = 'arevirvan_janitor_drafts_v1';
+const BUILDER_PROJECTS_KEY = 'arevirvan_builder_projects_v1';
 const DB_NAME = 'arevirvan_ai_db';
 const DB_VERSION = 1;
 const STORE_NAME = 'conversations';
@@ -214,6 +220,38 @@ export const DEFAULT_PROMPT_PRESETS: PromptPreset[] = [
   },
 ];
 
+export const DEFAULT_CHIBI_BUDDY_CONFIG: ChibiBuddyConfig = {
+  enabled: true,
+  name: 'Yuki',
+  palette: 'cyber',
+  personality:
+    'Feisty, competitive blonde chibi rival & teammate with a blue hairbow. Loves throwing books when annoyed, teasing Mika, playing pranks together, and secretly checking what you search.',
+  memory: '',
+  autoRemember: true,
+  allowMischief: true,
+  frequency: 'normal',
+  messages: [],
+};
+
+export const DEFAULT_CHIBI_CONFIG: ChibiCompanionConfig = {
+  enabled: true,
+  name: 'Mika',
+  palette: 'crimson',
+  personality:
+    'Playful, nosy, slightly bratty glasses chibi companion living inside the screen. Loves poking fun at whatever the user is searching, building, or chatting about, sparring with Yuki, and acting super proud when praised.',
+  memory: '',
+  autoRemember: true,
+  allowMischief: true,
+  frequency: 'normal',
+  apiSource: 'custom',
+  apiKey: '',
+  baseUrl: 'https://api.openai.com/v1',
+  apiFormat: 'openai',
+  model: 'gpt-4o-mini',
+  messages: [],
+  buddy: DEFAULT_CHIBI_BUDDY_CONFIG,
+};
+
 export const DEFAULT_SETTINGS: AppSettings = {
   apiKey: '',
   baseUrl: 'https://api.openai.com/v1',
@@ -238,6 +276,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   webSearchEnabled: true,
   useCorsProxy: true,
   autoInspectLinks: true,
+  githubToken: '',
+  chibi: DEFAULT_CHIBI_CONFIG,
 };
 
 const ALWAYS_WEB_SEARCH_MIGRATION_KEY = 'arevirvan_always_web_search_v1';
@@ -250,65 +290,150 @@ export function extractDomain(url: string): string {
   }
 }
 
+const VALID_ACCENTS = new Set([
+  'emerald',
+  'blue',
+  'indigo',
+  'rose',
+  'amber',
+  'graphite',
+  'cyberpunk',
+  'aurora',
+  'violet',
+  'sunset',
+]);
+
+const VALID_CHIBI_PALETTES = new Set<ChibiColorPalette>(['crimson', 'cyber', 'violet', 'sunny']);
+
+export function sanitizeChibiBuddyConfig(raw: unknown): ChibiBuddyConfig {
+  if (!raw || typeof raw !== 'object') return DEFAULT_CHIBI_BUDDY_CONFIG;
+  const b = raw as Partial<ChibiBuddyConfig>;
+  const palette: ChibiColorPalette =
+    b.palette && VALID_CHIBI_PALETTES.has(b.palette) ? b.palette : 'cyber';
+  const frequency =
+    b.frequency === 'chill' || b.frequency === 'chaotic' ? b.frequency : 'normal';
+  return {
+    enabled: typeof b.enabled === 'boolean' ? b.enabled : true,
+    name: typeof b.name === 'string' && b.name.trim() ? b.name.slice(0, 32) : 'Yuki',
+    palette,
+    personality:
+      typeof b.personality === 'string'
+        ? b.personality
+        : DEFAULT_CHIBI_BUDDY_CONFIG.personality,
+    memory: typeof b.memory === 'string' ? b.memory : '',
+    autoRemember: typeof b.autoRemember === 'boolean' ? b.autoRemember : true,
+    allowMischief: typeof b.allowMischief === 'boolean' ? b.allowMischief : true,
+    frequency,
+    customAvatarDataUrl:
+      typeof b.customAvatarDataUrl === 'string' ? b.customAvatarDataUrl : undefined,
+    messages: Array.isArray(b.messages) ? b.messages.slice(-40) : [],
+  };
+}
+
+export function sanitizeChibiConfig(raw: unknown): ChibiCompanionConfig {
+  if (!raw || typeof raw !== 'object') return DEFAULT_CHIBI_CONFIG;
+  const c = raw as Partial<ChibiCompanionConfig>;
+  const palette: ChibiColorPalette =
+    c.palette && VALID_CHIBI_PALETTES.has(c.palette) ? c.palette : 'crimson';
+  const frequency =
+    c.frequency === 'chill' || c.frequency === 'chaotic' ? c.frequency : 'normal';
+  const apiFormat =
+    c.apiFormat === 'gemini-native' || c.apiFormat === 'anthropic' ? c.apiFormat : 'openai';
+  return {
+    enabled: typeof c.enabled === 'boolean' ? c.enabled : true,
+    name: typeof c.name === 'string' && c.name.trim() ? c.name.slice(0, 32) : 'Mika',
+    palette,
+    personality:
+      typeof c.personality === 'string' ? c.personality : DEFAULT_CHIBI_CONFIG.personality,
+    memory: typeof c.memory === 'string' ? c.memory : '',
+    autoRemember: typeof c.autoRemember === 'boolean' ? c.autoRemember : true,
+    allowMischief: typeof c.allowMischief === 'boolean' ? c.allowMischief : true,
+    frequency,
+    apiSource: typeof c.apiSource === 'string' && c.apiSource ? c.apiSource : 'custom',
+    apiKey: typeof c.apiKey === 'string' ? c.apiKey : '',
+    baseUrl:
+      typeof c.baseUrl === 'string' && c.baseUrl.trim()
+        ? c.baseUrl
+        : DEFAULT_CHIBI_CONFIG.baseUrl,
+    apiFormat,
+    model:
+      typeof c.model === 'string' && c.model.trim() ? c.model : DEFAULT_CHIBI_CONFIG.model,
+    customAvatarDataUrl:
+      typeof c.customAvatarDataUrl === 'string' ? c.customAvatarDataUrl : undefined,
+    messages: Array.isArray(c.messages) ? c.messages.slice(-40) : [],
+    buddy: sanitizeChibiBuddyConfig(c.buddy),
+  };
+}
+
+export function sanitizeSettings(rawInput: unknown): AppSettings {
+  if (!rawInput || typeof rawInput !== 'object') return DEFAULT_SETTINGS;
+  const parsed = rawInput as Partial<AppSettings>;
+
+  let profiles: ApiProfile[] = Array.isArray(parsed.profiles)
+    ? parsed.profiles.filter(
+        (p): p is ApiProfile => Boolean(p && typeof p === 'object' && typeof p.id === 'string')
+      )
+    : [];
+  let activeProfileId = typeof parsed.activeProfileId === 'string' ? parsed.activeProfileId : null;
+
+  if (profiles.length === 0 && parsed.apiKey) {
+    const migrated: ApiProfile = {
+      id: 'profile-default',
+      name: 'Primary API',
+      apiKey: parsed.apiKey,
+      baseUrl: parsed.baseUrl || DEFAULT_SETTINGS.baseUrl,
+      apiFormat: parsed.apiFormat || DEFAULT_SETTINGS.apiFormat,
+      model: parsed.model || DEFAULT_SETTINGS.model,
+      updatedAt: Date.now(),
+    };
+    profiles = [migrated];
+    activeProfileId = migrated.id;
+  }
+
+  let webSearchEnabled =
+    typeof parsed.webSearchEnabled === 'boolean' ? parsed.webSearchEnabled : true;
+  if (!localStorage.getItem(ALWAYS_WEB_SEARCH_MIGRATION_KEY)) {
+    webSearchEnabled = true;
+    localStorage.setItem(ALWAYS_WEB_SEARCH_MIGRATION_KEY, '1');
+  }
+
+  const themeMode = parsed.themeMode === 'light' ? 'light' : 'dark';
+  const accentColor =
+    parsed.accentColor && VALID_ACCENTS.has(parsed.accentColor)
+      ? parsed.accentColor
+      : 'emerald';
+
+  return {
+    ...DEFAULT_SETTINGS,
+    ...parsed,
+    themeMode,
+    accentColor,
+    webSearchEnabled,
+    profiles,
+    activeProfileId,
+    githubToken: typeof parsed.githubToken === 'string' ? parsed.githubToken : '',
+    customModels:
+      Array.isArray(parsed.customModels) && parsed.customModels.length > 0
+        ? parsed.customModels
+        : DEFAULT_MODELS,
+    scannedModels: Array.isArray(parsed.scannedModels) ? parsed.scannedModels : [],
+    promptPresets:
+      Array.isArray(parsed.promptPresets) && parsed.promptPresets.length > 0
+        ? parsed.promptPresets
+        : DEFAULT_PROMPT_PRESETS,
+    thinkingEffort: parsed.thinkingEffort || 'normal',
+    maxJsonChars: typeof parsed.maxJsonChars === 'number' ? parsed.maxJsonChars : 500000,
+    contextWindowTokens:
+      typeof parsed.contextWindowTokens === 'number' ? parsed.contextWindowTokens : 128000,
+    chibi: sanitizeChibiConfig(parsed.chibi),
+  };
+}
+
 export function loadSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return DEFAULT_SETTINGS;
-    const parsed = JSON.parse(raw) as Partial<AppSettings>;
-
-    let profiles: ApiProfile[] = Array.isArray(parsed.profiles) ? parsed.profiles : [];
-    let activeProfileId = parsed.activeProfileId ?? null;
-
-    if (profiles.length === 0 && parsed.apiKey) {
-      const migrated: ApiProfile = {
-        id: 'profile-default',
-        name: 'Primary API',
-        apiKey: parsed.apiKey,
-        baseUrl: parsed.baseUrl || DEFAULT_SETTINGS.baseUrl,
-        apiFormat: parsed.apiFormat || DEFAULT_SETTINGS.apiFormat,
-        model: parsed.model || DEFAULT_SETTINGS.model,
-        updatedAt: Date.now(),
-      };
-      profiles = [migrated];
-      activeProfileId = migrated.id;
-    }
-
-    let webSearchEnabled =
-      typeof parsed.webSearchEnabled === 'boolean' ? parsed.webSearchEnabled : true;
-    if (!localStorage.getItem(ALWAYS_WEB_SEARCH_MIGRATION_KEY)) {
-      webSearchEnabled = true;
-      localStorage.setItem(ALWAYS_WEB_SEARCH_MIGRATION_KEY, '1');
-    }
-
-    const themeMode = parsed.themeMode === 'light' ? 'light' : 'dark';
-    const validAccents = new Set(['emerald', 'blue', 'indigo', 'rose', 'amber', 'graphite']);
-    const accentColor =
-      parsed.accentColor && validAccents.has(parsed.accentColor)
-        ? parsed.accentColor
-        : 'emerald';
-
-    return {
-      ...DEFAULT_SETTINGS,
-      ...parsed,
-      themeMode,
-      accentColor,
-      webSearchEnabled,
-      profiles,
-      activeProfileId,
-      customModels:
-        Array.isArray(parsed.customModels) && parsed.customModels.length > 0
-          ? parsed.customModels
-          : DEFAULT_MODELS,
-      scannedModels: Array.isArray(parsed.scannedModels) ? parsed.scannedModels : [],
-      promptPresets:
-        Array.isArray(parsed.promptPresets) && parsed.promptPresets.length > 0
-          ? parsed.promptPresets
-          : DEFAULT_PROMPT_PRESETS,
-      thinkingEffort: parsed.thinkingEffort || 'normal',
-      maxJsonChars: typeof parsed.maxJsonChars === 'number' ? parsed.maxJsonChars : 500000,
-      contextWindowTokens:
-        typeof parsed.contextWindowTokens === 'number' ? parsed.contextWindowTokens : 128000,
-    };
+    return sanitizeSettings(JSON.parse(raw));
   } catch {
     return DEFAULT_SETTINGS;
   }
@@ -452,34 +577,7 @@ export function loadJanitorDrafts(): JanitorBotDraft[] {
   try {
     const raw = localStorage.getItem(JANITOR_DRAFTS_KEY);
     if (!raw) return [];
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter((item): item is JanitorBotDraft => Boolean(item && typeof item === 'object' && 'id' in item))
-      .map((item) => {
-        const base = createBlankJanitorDraft();
-        const greetings =
-          Array.isArray(item.greetings) && item.greetings.length > 0
-            ? item.greetings
-            : [{ id: base.activeGreetingId, label: 'Scenario 1', content: item.initialMessage || '' }];
-        const activeGreetingId =
-          item.activeGreetingId && greetings.some((g) => g.id === item.activeGreetingId)
-            ? item.activeGreetingId
-            : greetings[0].id;
-        const activeGreeting = greetings.find((g) => g.id === activeGreetingId);
-        const pov: 'any' | 'male' | 'female' =
-          item.pov === 'male' || item.pov === 'female' ? item.pov : 'any';
-        return {
-          ...base,
-          ...item,
-          concepts: Array.isArray(item.concepts) ? item.concepts : [],
-          pov,
-          greetings,
-          activeGreetingId,
-          initialMessage: activeGreeting?.content ?? item.initialMessage ?? '',
-        };
-      })
-      .sort((a, b) => b.updatedAt - a.updatedAt);
+    return sanitizeJanitorList(JSON.parse(raw));
   } catch {
     return [];
   }
@@ -492,5 +590,308 @@ export function saveJanitorDrafts(drafts: JanitorBotDraft[]): void {
     // ignore storage quota errors
   }
 }
+
+export function loadBuilderProjects(): BuilderProject[] {
+  try {
+    const raw = localStorage.getItem(BUILDER_PROJECTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((p): p is BuilderProject => Boolean(p && typeof p === 'object' && 'id' in p))
+      .map((p) => ({
+        id: String(p.id),
+        name: String(p.name || 'Untitled App'),
+        htmlCode: String(p.htmlCode || ''),
+        history: Array.isArray(p.history) ? p.history.map(String) : [],
+        messages: Array.isArray(p.messages) ? p.messages : [],
+        repoOwner: p.repoOwner ? String(p.repoOwner) : '',
+        repoName: p.repoName ? String(p.repoName) : '',
+        updatedAt: typeof p.updatedAt === 'number' ? p.updatedAt : Date.now(),
+      }))
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+  } catch {
+    return [];
+  }
+}
+
+export function saveBuilderProjects(projects: BuilderProject[]): void {
+  try {
+    localStorage.setItem(BUILDER_PROJECTS_KEY, JSON.stringify(projects.slice(0, 30)));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export interface FullAppBackup {
+  app: 'ArevirVan Ai App';
+  backupType: 'full-backup';
+  version: 1;
+  exportedAt: string;
+  settings: AppSettings;
+  conversations: Conversation[];
+  janitorDrafts: JanitorBotDraft[];
+  builderProjects: BuilderProject[];
+}
+
+export interface ParsedBackupSummary {
+  isFullBackup: boolean;
+  exportedAt: string;
+  settings: AppSettings | null;
+  conversations: Conversation[];
+  janitorDrafts: JanitorBotDraft[];
+  builderProjects: BuilderProject[];
+  hasGithubToken: boolean;
+  profileCount: number;
+}
+
+function sanitizeJanitorList(raw: unknown): JanitorBotDraft[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is JanitorBotDraft => Boolean(item && typeof item === 'object' && 'id' in item))
+    .map((item) => {
+      const base = createBlankJanitorDraft();
+      const greetings =
+        Array.isArray(item.greetings) && item.greetings.length > 0
+          ? item.greetings
+          : [{ id: base.activeGreetingId, label: 'Scenario 1', content: item.initialMessage || '' }];
+      const activeGreetingId =
+        item.activeGreetingId && greetings.some((g) => g.id === item.activeGreetingId)
+          ? item.activeGreetingId
+          : greetings[0].id;
+      const activeGreeting = greetings.find((g) => g.id === activeGreetingId);
+      const pov: 'any' | 'male' | 'female' =
+        item.pov === 'male' || item.pov === 'female' ? item.pov : 'any';
+      const bioDesignMode: JanitorBioDesignMode =
+        item.bioDesignMode === 'profile-css' ? 'profile-css' : 'bio-html';
+      return {
+        ...base,
+        ...item,
+        concepts: Array.isArray(item.concepts) ? item.concepts : [],
+        pov,
+        greetings,
+        activeGreetingId,
+        initialMessage: activeGreeting?.content ?? item.initialMessage ?? '',
+        bioDesignHtml: typeof item.bioDesignHtml === 'string' ? item.bioDesignHtml : '',
+        bioDesignCss: typeof item.bioDesignCss === 'string' ? item.bioDesignCss : '',
+        bioDesignMode,
+        bioMediaSlots: Array.isArray(item.bioMediaSlots) ? item.bioMediaSlots : undefined,
+      };
+    })
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+function sanitizeBuilderList(raw: unknown): BuilderProject[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((p): p is BuilderProject => Boolean(p && typeof p === 'object' && 'id' in p))
+    .map((p) => ({
+      id: String(p.id),
+      name: String(p.name || 'Untitled App'),
+      htmlCode: String(p.htmlCode || ''),
+      history: Array.isArray(p.history) ? p.history.map(String) : [],
+      messages: Array.isArray(p.messages) ? p.messages : [],
+      repoOwner: p.repoOwner ? String(p.repoOwner) : '',
+      repoName: p.repoName ? String(p.repoName) : '',
+      updatedAt: typeof p.updatedAt === 'number' ? p.updatedAt : Date.now(),
+    }))
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+function sanitizeConversationsList(raw: unknown): Conversation[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(
+      (c): c is Conversation =>
+        Boolean(c && typeof c === 'object' && typeof c.id === 'string' && Array.isArray(c.messages))
+    )
+    .map((c) => ({
+      ...c,
+      title: String(c.title || 'Restored Chat'),
+      model: String(c.model || DEFAULT_SETTINGS.model),
+      createdAt: typeof c.createdAt === 'number' ? c.createdAt : Date.now(),
+      updatedAt: typeof c.updatedAt === 'number' ? c.updatedAt : Date.now(),
+    }))
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+export function createFullAppBackup(
+  conversations: Conversation[],
+  settings: AppSettings
+): FullAppBackup {
+  return {
+    app: 'ArevirVan Ai App',
+    backupType: 'full-backup',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    settings,
+    conversations,
+    janitorDrafts: loadJanitorDrafts(),
+    builderProjects: loadBuilderProjects(),
+  };
+}
+
+export function parseFullBackupJson(rawText: string): ParsedBackupSummary {
+  const parsed = JSON.parse(rawText) as Record<string, unknown> | unknown[];
+
+  if (Array.isArray(parsed)) {
+    const conversations = sanitizeConversationsList(parsed);
+    if (conversations.length === 0) {
+      throw new Error('No chats or backup data found in this JSON file.');
+    }
+    return {
+      isFullBackup: false,
+      exportedAt: new Date().toISOString(),
+      settings: null,
+      conversations,
+      janitorDrafts: [],
+      builderProjects: [],
+      hasGithubToken: false,
+      profileCount: 0,
+    };
+  }
+
+  if (!parsed || typeof parsed !== 'object') {
+    throw new Error('Invalid backup JSON format.');
+  }
+
+  const obj = parsed as Record<string, unknown>;
+
+  // Handle single conversation export cleanly
+  if (obj.conversation && typeof obj.conversation === 'object') {
+    const conversations = sanitizeConversationsList([obj.conversation]);
+    if (conversations.length > 0) {
+      return {
+        isFullBackup: false,
+        exportedAt: typeof obj.exportedAt === 'string' ? obj.exportedAt : new Date().toISOString(),
+        settings: null,
+        conversations,
+        janitorDrafts: [],
+        builderProjects: [],
+        hasGithubToken: false,
+        profileCount: 0,
+      };
+    }
+  }
+
+  const hasSettings = Boolean(obj.settings && typeof obj.settings === 'object');
+  const settings = hasSettings ? sanitizeSettings(obj.settings) : null;
+  const conversations = sanitizeConversationsList(obj.conversations);
+  const janitorDrafts = sanitizeJanitorList(obj.janitorDrafts);
+  const builderProjects = sanitizeBuilderList(obj.builderProjects);
+
+  if (!settings && conversations.length === 0 && janitorDrafts.length === 0 && builderProjects.length === 0) {
+    throw new Error('No ArevirVan AI backup data found in this file.');
+  }
+
+  return {
+    isFullBackup: Boolean(obj.backupType === 'full-backup' || hasSettings || janitorDrafts.length || builderProjects.length),
+    exportedAt: typeof obj.exportedAt === 'string' ? obj.exportedAt : new Date().toISOString(),
+    settings,
+    conversations,
+    janitorDrafts,
+    builderProjects,
+    hasGithubToken: Boolean(settings?.githubToken?.trim()),
+    profileCount: settings?.profiles.length || 0,
+  };
+}
+
+export async function restoreFullAppBackup(
+  backup: ParsedBackupSummary,
+  currentSettings: AppSettings,
+  currentConversations: Conversation[],
+  mode: 'merge' | 'replace'
+): Promise<{
+  settings: AppSettings;
+  conversations: Conversation[];
+  janitorCount: number;
+  builderCount: number;
+}> {
+  // 1. Settings & API Profiles & GitHub Token
+  let nextSettings = currentSettings;
+  if (backup.settings) {
+    if (mode === 'replace') {
+      nextSettings = backup.settings;
+    } else {
+      const mergedProfileMap = new Map<string, ApiProfile>();
+      for (const p of currentSettings.profiles) mergedProfileMap.set(p.id, p);
+      for (const p of backup.settings.profiles) mergedProfileMap.set(p.id, p);
+
+      const mergedPresetMap = new Map<string, PromptPreset>();
+      for (const p of currentSettings.promptPresets) mergedPresetMap.set(p.id, p);
+      for (const p of backup.settings.promptPresets) mergedPresetMap.set(p.id, p);
+
+      const mergedModelMap = new Map<string, ModelOption>();
+      for (const m of currentSettings.customModels) mergedModelMap.set(m.id, m);
+      for (const m of backup.settings.customModels) mergedModelMap.set(m.id, m);
+
+      nextSettings = {
+        ...backup.settings,
+        profiles: Array.from(mergedProfileMap.values()),
+        promptPresets: Array.from(mergedPresetMap.values()),
+        customModels: Array.from(mergedModelMap.values()),
+        githubToken: backup.settings.githubToken?.trim()
+          ? backup.settings.githubToken
+          : currentSettings.githubToken,
+        globalMemory: backup.settings.globalMemory?.trim()
+          ? backup.settings.globalMemory
+          : currentSettings.globalMemory,
+        chibi:
+          backup.settings.chibi?.memory?.trim() ||
+          backup.settings.chibi?.buddy?.memory?.trim() ||
+          backup.settings.chibi?.apiKey?.trim()
+            ? backup.settings.chibi
+            : currentSettings.chibi,
+      };
+    }
+    saveSettings(nextSettings);
+  }
+
+  // 2. Conversations (IndexedDB + local fallback)
+  let nextConversations: Conversation[];
+  if (mode === 'replace') {
+    await clearAllConversations();
+    nextConversations = [...backup.conversations].sort((a, b) => b.updatedAt - a.updatedAt);
+    for (const conv of nextConversations) {
+      await saveConversation(conv);
+    }
+  } else {
+    const convMap = new Map<string, Conversation>();
+    for (const c of currentConversations) convMap.set(c.id, c);
+    for (const c of backup.conversations) {
+      convMap.set(c.id, c);
+      await saveConversation(c);
+    }
+    nextConversations = Array.from(convMap.values()).sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+
+  // 3. Creator Bots
+  const existingBots = mode === 'replace' ? [] : loadJanitorDrafts();
+  const botMap = new Map<string, JanitorBotDraft>();
+  for (const b of existingBots) botMap.set(b.id, b);
+  for (const b of backup.janitorDrafts) botMap.set(b.id, b);
+  const nextBots = Array.from(botMap.values()).sort((a, b) => b.updatedAt - a.updatedAt);
+  if (mode === 'replace' || backup.janitorDrafts.length > 0) {
+    saveJanitorDrafts(nextBots);
+  }
+
+  // 4. App Builder Projects
+  const existingProjects = mode === 'replace' ? [] : loadBuilderProjects();
+  const projMap = new Map<string, BuilderProject>();
+  for (const p of existingProjects) projMap.set(p.id, p);
+  for (const p of backup.builderProjects) projMap.set(p.id, p);
+  const nextProjects = Array.from(projMap.values()).sort((a, b) => b.updatedAt - a.updatedAt);
+  if (mode === 'replace' || backup.builderProjects.length > 0) {
+    saveBuilderProjects(nextProjects);
+  }
+
+  return {
+    settings: nextSettings,
+    conversations: nextConversations,
+    janitorCount: nextBots.length,
+    builderCount: nextProjects.length,
+  };
+}
+
 
 

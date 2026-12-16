@@ -3,17 +3,21 @@ import { motion } from 'motion/react';
 import { Highlight } from 'prism-react-renderer';
 import {
   Activity,
+  AlertTriangle,
   Brain,
   Check,
+  CheckCircle2,
   ChevronRight,
   ClipboardPaste,
   Code2,
   Compass,
   Copy,
   Download,
+  ExternalLink,
   Eye,
   EyeOff,
   FileSpreadsheet,
+  Github,
   ImagePlus,
   Loader2,
   Lock,
@@ -28,6 +32,7 @@ import {
   Sun,
   Ticket,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import {
@@ -42,7 +47,16 @@ import {
   ThemeMode,
   ThinkingEffort,
 } from '../types/chat';
-import { extractDomain, PROVIDER_PRESETS } from '../utils/storage';
+import {
+  DEFAULT_CHIBI_BUDDY_CONFIG,
+  DEFAULT_CHIBI_CONFIG,
+  extractDomain,
+  loadBuilderProjects,
+  loadJanitorDrafts,
+  ParsedBackupSummary,
+  parseFullBackupJson,
+  PROVIDER_PRESETS,
+} from '../utils/storage';
 import { SYNTAX_THEMES } from '../utils/syntaxThemes';
 import {
   ApiTestResult,
@@ -56,7 +70,10 @@ import {
   testApiEndpoint,
 } from '../utils/aiClient';
 import { copyTextToClipboard } from '../utils/clipboard';
-import { exportAllConversationsAsJson } from '../utils/exportUtils';
+import {
+  exportAllConversationsAsJson,
+  exportFullAppBackupAsJson,
+} from '../utils/exportUtils';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import {
   ApiDiscoveryModal,
@@ -64,6 +81,7 @@ import {
   DiscoveryTab,
 } from './ApiDiscoveryModal';
 import { AppleSwitch } from './AppleSwitch';
+import { ChibiCharacterSvg } from './ChibiCharacterSvg';
 
 type SettingsSubTab = 'settings' | 'memory' | 'customize';
 
@@ -82,6 +100,17 @@ interface SettingsTabProps {
   onOpenAndroidModal: () => void;
   conversations: Conversation[];
   onClearAllChats: () => void;
+  onRestoreFullBackup: (
+    backup: ParsedBackupSummary,
+    mode: 'merge' | 'replace'
+  ) => Promise<{
+    profileCount: number;
+    chatCount: number;
+    janitorCount: number;
+    builderCount: number;
+    hasGithubToken: boolean;
+  }>;
+  onOpenChibiSetup?: () => void;
 }
 
 const SAMPLE_PREVIEW_CODE = `async function verifyWebhook(payload: Record<string, unknown>) {
@@ -100,7 +129,11 @@ const ACCENT_OPTIONS: Array<{ id: AccentColorId; label: string; swatch: string }
   { id: 'emerald', label: 'Emerald', swatch: '#0F764A' },
   { id: 'blue', label: 'Apple Blue', swatch: '#007AFF' },
   { id: 'indigo', label: 'Indigo', swatch: '#5856D6' },
+  { id: 'violet', label: 'Violet', swatch: '#7C3AED' },
+  { id: 'cyberpunk', label: 'Cyberpunk', swatch: 'linear-gradient(135deg, #06B6D4 0%, #EC4899 100%)' },
+  { id: 'aurora', label: 'Aurora', swatch: '#0284C7' },
   { id: 'rose', label: 'Rose', swatch: '#E11D48' },
+  { id: 'sunset', label: 'Sunset', swatch: '#EA580C' },
   { id: 'amber', label: 'Amber', swatch: '#D97706' },
   { id: 'graphite', label: 'Graphite', swatch: '#1E293B' },
 ];
@@ -120,10 +153,14 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   onOpenAndroidModal,
   conversations,
   onClearAllChats,
+  onRestoreFullBackup,
+  onOpenChibiSetup,
 }) => {
   const [subTab, setSubTab] = useState<SettingsSubTab>('settings');
   const [editingProfile, setEditingProfile] = useState<ApiProfile | null>(null);
   const [showKey, setShowKey] = useState(false);
+  const [showGhToken, setShowGhToken] = useState(false);
+  const [copiedGhToken, setCopiedGhToken] = useState(false);
   const [modelSearch, setModelSearch] = useState('');
   const [freeModelsOnly, setFreeModelsOnly] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -131,6 +168,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const [copiedEditorKey, setCopiedEditorKey] = useState(false);
   const [copiedProfileKeyId, setCopiedProfileKeyId] = useState<string | null>(null);
   const [summarizingMemory, setSummarizingMemory] = useState(false);
+
+  const [pendingBackup, setPendingBackup] = useState<ParsedBackupSummary | null>(null);
+  const [backupError, setBackupError] = useState('');
+  const [backupStatus, setBackupStatus] = useState('');
+  const [isRestoringBackup, setIsRestoringBackup] = useState(false);
+  const backupFileRef = React.useRef<HTMLInputElement>(null);
 
   const [newPresetName, setNewPresetName] = useState('');
   const [newPresetSystem, setNewPresetSystem] = useState('');
@@ -289,6 +332,71 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     setShowNewPreset(false);
   };
 
+  const handleSelectBackupFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setBackupError('');
+    setBackupStatus('');
+    try {
+      const text = await file.text();
+      const parsed = parseFullBackupJson(text);
+      setPendingBackup(parsed);
+    } catch (err) {
+      setPendingBackup(null);
+      setBackupError(err instanceof Error ? err.message : 'Invalid backup JSON file.');
+    }
+  };
+
+  const handleConfirmRestore = async (mode: 'merge' | 'replace') => {
+    if (!pendingBackup || isRestoringBackup) return;
+    setIsRestoringBackup(true);
+    setBackupError('');
+    try {
+      const res = await onRestoreFullBackup(pendingBackup, mode);
+      setPendingBackup(null);
+      setBackupStatus(
+        `Restored ${res.profileCount} API profiles, ${res.chatCount} chats, ${res.janitorCount} bots, and ${res.builderCount} builder apps${
+          res.hasGithubToken ? ' + GitHub token' : ''
+        }.`
+      );
+    } catch (err) {
+      setBackupError(err instanceof Error ? err.message : 'Failed to restore backup.');
+    } finally {
+      setIsRestoringBackup(false);
+    }
+  };
+
+  const handleCopyGithubToken = async () => {
+    const tok = (settings.githubToken || '').trim();
+    if (!tok) return;
+    const ok = await copyTextToClipboard(tok);
+    if (ok) {
+      setCopiedGhToken(true);
+      setTimeout(() => setCopiedGhToken(false), 1800);
+      setPasteNotice('GitHub token copied.');
+      setTimeout(() => setPasteNotice(''), 1800);
+    } else {
+      setShowGhToken(true);
+      setPasteNotice('Clipboard blocked — tap the eye icon to view & copy manually.');
+      setTimeout(() => setPasteNotice(''), 2400);
+    }
+  };
+
+  const handlePasteGithubToken = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text.trim()) {
+        onUpdateSettings({ githubToken: text.trim() });
+        setPasteNotice('GitHub token pasted.');
+        setTimeout(() => setPasteNotice(''), 1800);
+      }
+    } catch {
+      setPasteNotice('Clipboard permission denied — tap field and paste manually.');
+      setTimeout(() => setPasteNotice(''), 2200);
+    }
+  };
+
   const normalizedScanned = useMemo(
     () =>
       settings.scannedModels.map(normalizeModelOption).sort((a, b) => {
@@ -322,6 +430,141 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const activeThemeObj = SYNTAX_THEMES[settings.syntaxTheme] || SYNTAX_THEMES.oneDark;
   const activeEffortMeta =
     THINKING_LEVELS.find((l) => l.id === settings.thinkingEffort) || THINKING_LEVELS[2];
+
+  const botCount = useMemo(() => loadJanitorDrafts().length, [subTab, backupStatus]);
+  const builderCount = useMemo(() => loadBuilderProjects().length, [subTab, backupStatus]);
+
+  const renderFullBackupCard = () => (
+    <section className="rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/85 dark:border-white/[0.08] p-4 space-y-3.5 apple-card">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-white">
+            Full App Backup &amp; Restore
+          </h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+            Save all API profiles, chats, bots, builder apps, settings, memory &amp; GitHub token into one file—then upload it in any new APK to restore everything.
+          </p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px] font-mono">
+        <div className="rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200/70 dark:border-white/[0.06] px-2.5 py-2">
+          <div className="text-slate-500 dark:text-slate-400 text-[10px]">API Profiles</div>
+          <div className="font-bold text-slate-900 dark:text-white tabular-nums">
+            {settings.profiles.length}
+          </div>
+        </div>
+        <div className="rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200/70 dark:border-white/[0.06] px-2.5 py-2">
+          <div className="text-slate-500 dark:text-slate-400 text-[10px]">Chats</div>
+          <div className="font-bold text-slate-900 dark:text-white tabular-nums">
+            {conversations.length}
+          </div>
+        </div>
+        <div className="rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200/70 dark:border-white/[0.06] px-2.5 py-2">
+          <div className="text-slate-500 dark:text-slate-400 text-[10px]">Bots &amp; Apps</div>
+          <div className="font-bold text-slate-900 dark:text-white tabular-nums">
+            {botCount} · {builderCount}
+          </div>
+        </div>
+        <div className="rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200/70 dark:border-white/[0.06] px-2.5 py-2">
+          <div className="text-slate-500 dark:text-slate-400 text-[10px]">GitHub Token</div>
+          <div
+            className={`font-bold ${
+              settings.githubToken?.trim()
+                ? 'text-[var(--accent-text)]'
+                : 'text-slate-400 dark:text-slate-500'
+            }`}
+          >
+            {settings.githubToken?.trim() ? 'Included' : 'Empty'}
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            exportFullAppBackupAsJson(conversations, settings);
+            setBackupError('');
+            setBackupStatus('Downloaded full app backup (.json). Keep this file private—it includes your API keys & tokens.');
+          }}
+          className="min-h-[44px] px-3.5 rounded-xl bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
+        >
+          <Download className="w-4 h-4 shrink-0" />
+          <span>Save Full Backup (.json)</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => backupFileRef.current?.click()}
+          className="min-h-[44px] px-3.5 rounded-xl bg-slate-100 dark:bg-[#1A2129] hover:bg-slate-200 dark:hover:bg-[#232D38] border border-slate-200/90 dark:border-white/[0.1] text-xs font-semibold text-slate-900 dark:text-white flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
+        >
+          <Upload className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
+          <span>Restore from Backup File</span>
+        </button>
+      </div>
+
+      {backupError && (
+        <div className="rounded-xl bg-rose-500/12 border border-rose-500/30 px-3 py-2 text-xs text-rose-700 dark:text-rose-200 flex items-start gap-2">
+          <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
+          <span>{backupError}</span>
+        </div>
+      )}
+
+      {backupStatus && (
+        <div className="rounded-xl bg-emerald-500/12 border border-emerald-500/30 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-200 flex items-start gap-2">
+          <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+          <span>{backupStatus}</span>
+        </div>
+      )}
+
+      {pendingBackup && (
+        <div className="rounded-2xl bg-[var(--accent-soft)] border border-[var(--accent-border)] p-3.5 space-y-3">
+          <div className="space-y-1">
+            <div className="text-xs font-bold text-slate-900 dark:text-white">
+              Ready to Restore Backup
+            </div>
+            <div className="text-[11px] text-slate-600 dark:text-slate-300 font-mono">
+              {pendingBackup.profileCount} API profiles · {pendingBackup.conversations.length} chats ·{' '}
+              {pendingBackup.janitorDrafts.length} bots · {pendingBackup.builderProjects.length} apps
+              {pendingBackup.hasGithubToken ? ' · GitHub token' : ''}
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={isRestoringBackup}
+              onClick={() => void handleConfirmRestore('merge')}
+              className="flex-1 min-h-[38px] px-3 rounded-xl bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-50"
+            >
+              {isRestoringBackup ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Check className="w-3.5 h-3.5" />
+              )}
+              <span>Restore &amp; Merge</span>
+            </button>
+            <button
+              type="button"
+              disabled={isRestoringBackup}
+              onClick={() => void handleConfirmRestore('replace')}
+              className="min-h-[38px] px-3 rounded-xl bg-white dark:bg-[#13181E] border border-slate-200 dark:border-white/[0.1] text-xs font-semibold text-rose-600 dark:text-rose-300 disabled:opacity-50"
+            >
+              Replace All
+            </button>
+            <button
+              type="button"
+              disabled={isRestoringBackup}
+              onClick={() => setPendingBackup(null)}
+              className="min-h-[38px] px-3 rounded-xl bg-slate-200/80 dark:bg-white/[0.08] text-xs font-medium text-slate-700 dark:text-slate-200"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
 
   const renderAppearanceCard = (scope: 'settings' | 'customize') => (
     <section className="rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/85 dark:border-white/[0.08] p-4 space-y-4 apple-card">
@@ -389,7 +632,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         <div className="text-xs font-medium text-slate-600 dark:text-slate-400 mb-2">
           Accent Color
         </div>
-        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+        <div className="grid grid-cols-5 gap-2">
           {ACCENT_OPTIONS.map((opt) => {
             const active = settings.accentColor === opt.id;
             return (
@@ -397,7 +640,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 key={opt.id}
                 type="button"
                 onClick={() => onUpdateSettings({ accentColor: opt.id })}
-                className={`min-h-[42px] px-2 py-1.5 rounded-xl border flex flex-col items-center justify-center gap-1 transition-all active:scale-95 ${
+                className={`min-h-[44px] px-1.5 py-1.5 rounded-xl border flex flex-col items-center justify-center gap-1 transition-all active:scale-95 ${
                   active
                     ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-slate-900 dark:text-white'
                     : 'bg-slate-50 dark:bg-[#0B0E11] border-slate-200/80 dark:border-white/[0.08] text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-white/[0.16]'
@@ -405,7 +648,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               >
                 <span
                   className="w-5 h-5 rounded-full flex items-center justify-center shadow-sm ring-2 ring-white/80 dark:ring-black/40"
-                  style={{ backgroundColor: opt.swatch }}
+                  style={{ background: opt.swatch }}
                 >
                   {active && <Check className="w-3 h-3 text-white stroke-[3]" />}
                 </span>
@@ -417,6 +660,70 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           })}
         </div>
       </div>
+    </section>
+  );
+
+  const chibiCfg = settings.chibi || DEFAULT_CHIBI_CONFIG;
+  const buddyCfg = chibiCfg.buddy || DEFAULT_CHIBI_BUDDY_CONFIG;
+  const anyChibiEnabled = chibiCfg.enabled || buddyCfg.enabled;
+
+  const renderChibiCard = () => (
+    <section className="rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/85 dark:border-white/[0.08] p-4 space-y-3 apple-card">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-11 h-10 rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200/80 dark:border-white/[0.08] flex items-center justify-center shrink-0 overflow-hidden -space-x-2">
+            <ChibiCharacterSvg
+              characterId="mika"
+              pose={chibiCfg.enabled ? 'smile' : 'sleep'}
+              palette={chibiCfg.palette}
+              size={28}
+              customAvatarDataUrl={chibiCfg.customAvatarDataUrl}
+            />
+            <ChibiCharacterSvg
+              characterId="yuki"
+              pose={buddyCfg.enabled ? 'smile' : 'sleep'}
+              palette={buddyCfg.palette || 'cyber'}
+              facing="left"
+              size={28}
+              customAvatarDataUrl={buddyCfg.customAvatarDataUrl}
+            />
+          </div>
+          <div className="min-w-0">
+            <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-white truncate">
+              Chibi Duo ({chibiCfg.name} &amp; {buddyCfg.name})
+            </h2>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              {anyChibiEnabled
+                ? 'Active across app · Tap either girl to talk, clash, or edit her info'
+                : 'Hidden · Toggle back on to let both girls roam your screen'}
+            </p>
+          </div>
+        </div>
+        <AppleSwitch
+          checked={anyChibiEnabled}
+          onChange={(checked) =>
+            onUpdateSettings({
+              chibi: {
+                ...chibiCfg,
+                enabled: checked,
+                buddy: { ...buddyCfg, enabled: checked },
+              },
+            })
+          }
+          ariaLabel="Toggle Chibi Companions"
+        />
+      </div>
+
+      {onOpenChibiSetup && (
+        <button
+          type="button"
+          onClick={onOpenChibiSetup}
+          className="w-full min-h-[38px] px-3 rounded-xl bg-slate-50 dark:bg-[#0B0E11] hover:bg-slate-100 dark:hover:bg-[#1A2129] border border-slate-200/85 dark:border-white/[0.08] text-xs font-semibold text-[var(--accent-text)] flex items-center justify-between"
+        >
+          <span>Edit Each Girl&apos;s Name, Behavior, Memory &amp; Shared API</span>
+          <ChevronRight className="w-4 h-4 shrink-0" />
+        </button>
+      )}
     </section>
   );
 
@@ -460,6 +767,14 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         </div>
       </div>
 
+      <input
+        ref={backupFileRef}
+        type="file"
+        accept=".json,application/json"
+        className="hidden"
+        onChange={(e) => void handleSelectBackupFile(e)}
+      />
+
       <div className="px-4 py-5 space-y-5 max-w-2xl w-full mx-auto pb-12">
         {pasteNotice && (
           <div className="rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-border)] px-3.5 py-2 text-xs font-medium text-[var(--accent-text)]">
@@ -471,6 +786,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         {subTab === 'settings' && (
           <>
             {renderAppearanceCard('settings')}
+            {renderChibiCard()}
 
             {/* Info Notice Box */}
             <div className="rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/85 dark:border-white/[0.08] px-4 py-3.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300 apple-card">
@@ -1069,6 +1385,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                     </div>
                   )}
                 </section>
+
+                {renderFullBackupCard()}
               </>
             )}
           </>
@@ -1160,6 +1478,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         {subTab === 'customize' && (
           <div className="space-y-6">
             {renderAppearanceCard('customize')}
+            {renderChibiCard()}
 
             {/* Prompt Library & Custom Personas */}
             <section className="space-y-2.5">
@@ -1464,6 +1783,83 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               </div>
             </section>
 
+            {/* GitHub Token for App Builder Push */}
+            <section className="rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/85 dark:border-white/[0.08] p-4 space-y-3 apple-card">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-[var(--accent-soft)] text-[var(--accent-text)] flex items-center justify-center shrink-0">
+                    <Github className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                      GitHub Push Token (App Builder)
+                    </div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                      Saved locally on device · Use <span className="font-mono">repo</span> &amp;{' '}
+                      <span className="font-mono">workflow</span> scopes
+                    </div>
+                  </div>
+                </div>
+                <a
+                  href="https://github.com/settings/tokens"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs font-medium text-[var(--accent-text)] hover:underline inline-flex items-center gap-1 shrink-0"
+                >
+                  <span>Get Token</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  Token Value
+                </span>
+                <div className="flex items-center gap-1.5">
+                  {(settings.githubToken || '').trim() && (
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyGithubToken()}
+                      className="min-h-[28px] px-2.5 rounded-lg bg-slate-100 dark:bg-[#1A2129] hover:bg-slate-200 dark:hover:bg-[#232D38] border border-slate-200/80 dark:border-white/[0.08] text-[11px] font-medium text-[var(--accent-text)] flex items-center gap-1"
+                    >
+                      {copiedGhToken ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                      <span>{copiedGhToken ? 'Copied' : 'Copy Token'}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void handlePasteGithubToken()}
+                    className="min-h-[28px] px-2.5 rounded-lg bg-slate-100 dark:bg-[#1A2129] hover:bg-slate-200 dark:hover:bg-[#232D38] border border-slate-200/80 dark:border-white/[0.08] text-[11px] text-slate-700 dark:text-slate-200 flex items-center gap-1"
+                  >
+                    <ClipboardPaste className="w-3 h-3" />
+                    <span>Paste</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200 dark:border-white/[0.08] px-3 min-h-[44px]">
+                <Lock className="w-4 h-4 text-slate-400 shrink-0" />
+                <input
+                  type={showGhToken ? 'text' : 'password'}
+                  value={settings.githubToken || ''}
+                  onChange={(e) => onUpdateSettings({ githubToken: e.target.value })}
+                  placeholder="ghp_... or github_pat_..."
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  className="flex-1 bg-transparent text-xs font-mono text-slate-900 dark:text-white focus:outline-none min-w-0 select-text"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowGhToken((s) => !s)}
+                  aria-label={showGhToken ? 'Hide GitHub token' : 'Show GitHub token'}
+                  className="min-h-[34px] min-w-[34px] text-slate-400 hover:text-slate-800 dark:hover:text-white flex items-center justify-center"
+                >
+                  {showGhToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </section>
+
             {/* Android 15-16 APK & Install */}
             <section className="rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/85 dark:border-white/[0.08] p-4 space-y-3 apple-card">
               <div className="flex items-center justify-between gap-3">
@@ -1501,7 +1897,9 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               )}
             </section>
 
-            {/* Backup & Clear */}
+            {renderFullBackupCard()}
+
+            {/* Chats Export & Clear */}
             <section className="rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/85 dark:border-white/[0.08] divide-y divide-slate-100 dark:divide-white/[0.06] overflow-hidden apple-card">
               <button
                 type="button"
@@ -1511,7 +1909,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               >
                 <span className="flex items-center gap-2.5">
                   <Download className="w-4 h-4 text-[var(--accent-text)]" />
-                  <span>Export all chat history (.json)</span>
+                  <span>Export chats only (.json)</span>
                 </span>
                 <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                   {conversations.length} chats

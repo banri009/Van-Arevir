@@ -25,7 +25,11 @@ export type AccentColorId =
   | 'indigo'
   | 'rose'
   | 'amber'
-  | 'graphite';
+  | 'graphite'
+  | 'cyberpunk'
+  | 'aurora'
+  | 'violet'
+  | 'sunset';
 
 export interface ApiProfile {
   id: string;
@@ -93,6 +97,68 @@ export interface AppSettings {
   webSearchEnabled: boolean;
   useCorsProxy: boolean;
   autoInspectLinks: boolean;
+  githubToken?: string;
+  chibi?: ChibiCompanionConfig;
+}
+
+export type ChibiPose =
+  | 'idle'
+  | 'walk'
+  | 'climb'
+  | 'sleep'
+  | 'mad'
+  | 'smile'
+  | 'run'
+  | 'protection'
+  | 'closeup';
+
+export type ChibiCharacterId = 'mika' | 'yuki';
+
+export type ChibiColorPalette = 'crimson' | 'cyber' | 'violet' | 'sunny';
+
+export type ChibiFrequency = 'chill' | 'normal' | 'chaotic';
+
+export interface ChibiChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  speakerId?: ChibiCharacterId;
+  speakerName?: string;
+  content: string;
+  pose?: ChibiPose;
+  timestamp: number;
+  error?: string;
+}
+
+export interface ChibiBuddyConfig {
+  enabled: boolean;
+  name: string;
+  palette?: ChibiColorPalette;
+  personality: string;
+  memory: string;
+  autoRemember: boolean;
+  allowMischief?: boolean;
+  frequency?: ChibiFrequency;
+  customAvatarDataUrl?: string;
+  messages: ChibiChatMessage[];
+}
+
+export interface ChibiCompanionConfig {
+  enabled: boolean;
+  name: string;
+  palette: ChibiColorPalette;
+  personality: string;
+  memory: string;
+  autoRemember: boolean;
+  allowMischief: boolean;
+  frequency: ChibiFrequency;
+  apiSource: 'custom' | 'main' | string;
+  apiKey: string;
+  baseUrl: string;
+  apiFormat: ApiFormat;
+  model: string;
+  customAvatarDataUrl?: string;
+  messages: ChibiChatMessage[];
+  buddy?: ChibiBuddyConfig;
 }
 
 export interface InternetImageResult {
@@ -190,7 +256,28 @@ export interface Conversation {
   messages: ChatMessage[];
 }
 
-export type AppTab = 'chat' | 'chats' | 'janitor' | 'settings';
+export type AppTab = 'chat' | 'chats' | 'builder' | 'janitor' | 'settings';
+
+export interface BuilderMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  timestamp: number;
+  model?: string;
+  hasCode?: boolean;
+  error?: string;
+}
+
+export interface BuilderProject {
+  id: string;
+  name: string;
+  htmlCode: string;
+  history: string[];
+  messages: BuilderMessage[];
+  repoOwner?: string;
+  repoName?: string;
+  updatedAt: number;
+}
 
 export type JanitorBotMode = 'multi-narrator' | 'single-char';
 export type JanitorBotDepth = 'rich' | 'balanced';
@@ -218,6 +305,15 @@ export interface JanitorIdeaCard {
   tags: string[];
 }
 
+export type JanitorBioDesignMode = 'bio-html' | 'profile-css';
+
+export interface JanitorMediaSlot {
+  id: string;
+  label: string;
+  url: string;
+  previewDataUrl?: string;
+}
+
 export interface JanitorBotDraft {
   id: string;
   idea: string;
@@ -233,6 +329,10 @@ export interface JanitorBotDraft {
   initialMessage: string;
   greetings: JanitorGreeting[];
   activeGreetingId: string;
+  bioDesignHtml?: string;
+  bioDesignCss?: string;
+  bioDesignMode?: JanitorBioDesignMode;
+  bioMediaSlots?: JanitorMediaSlot[];
   isSaved?: boolean;
   savedAt?: number;
   createdAt: number;

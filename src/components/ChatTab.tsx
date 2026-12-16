@@ -1,5 +1,6 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowDown,
   Bot,
   Brain,
   Check,
@@ -11,16 +12,19 @@ import {
   Copy,
   Download,
   ExternalLink,
-  FileCode2,
   FileSpreadsheet,
   GitBranch,
   Globe,
   History,
+  MoreHorizontal,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pencil,
   RotateCcw,
   Settings,
   Share,
   Smartphone,
+  Sparkles,
   Volume2,
   VolumeX,
   X,
@@ -35,7 +39,7 @@ import {
 import { estimateConversationTokens, getShortModelName } from '../utils/aiClient';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { exportImageAttachment } from '../utils/exportUtils';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { ArevirSmileyAvatar } from './ArevirSmileyAvatar';
 import { ChatComposer, ExternalDraft } from './ChatComposer';
 import { MarkdownRenderer } from './MarkdownRenderer';
@@ -47,6 +51,8 @@ interface ChatTabProps {
   settings: AppSettings;
   isStreaming: boolean;
   pendingAttachments: MessageAttachment[];
+  sidebarCollapsed?: boolean;
+  onToggleSidebar?: () => void;
   onRemovePendingAttachment: (id: string) => void;
   onAddPendingAttachment: (att: MessageAttachment) => void;
   onSendMessage: (text: string) => void;
@@ -59,6 +65,7 @@ interface ChatTabProps {
   onOpenModelSheet: () => void;
   onOpenAttachSheet: () => void;
   onOpenExportModal: () => void;
+  onOpenBuilder: () => void;
   onOpenJanitorMaker: () => void;
   onOpenSettings: () => void;
 }
@@ -553,7 +560,6 @@ const MessageRow: React.FC<MessageRowProps> = memo(
     return (
       <div className={`flex flex-col items-start ${rowPerfClass}`}>
         <div className="flex flex-wrap items-center gap-2 mb-2 text-xs text-slate-500 dark:text-slate-400">
-          <ArevirSmileyAvatar mode={isStreamingMsg ? 'thinking' : 'idle'} size="sm" />
           <span className="font-mono font-medium text-slate-800 dark:text-slate-200" title={activeModelId}>
             {getShortModelName(activeModelId)}
           </span>
@@ -780,6 +786,8 @@ export const ChatTab: React.FC<ChatTabProps> = memo(
     settings,
     isStreaming,
     pendingAttachments,
+    sidebarCollapsed = false,
+    onToggleSidebar,
     onRemovePendingAttachment,
     onAddPendingAttachment,
     onSendMessage,
@@ -792,6 +800,7 @@ export const ChatTab: React.FC<ChatTabProps> = memo(
     onOpenModelSheet,
     onOpenAttachSheet,
     onOpenExportModal,
+    onOpenBuilder,
     onOpenJanitorMaker,
     onOpenSettings,
   }) => {
@@ -800,10 +809,13 @@ export const ChatTab: React.FC<ChatTabProps> = memo(
     const [lightboxImage, setLightboxImage] = useState<{ url: string; name: string } | null>(null);
     const [externalDraft, setExternalDraft] = useState<ExternalDraft | null>(null);
     const [visibleCount, setVisibleCount] = useState<number>(INITIAL_VISIBLE_MESSAGES);
+    const [showScrollDown, setShowScrollDown] = useState(false);
+    const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
 
     const scrollContainerRef = useRef<HTMLDivElement>(null);
     const streamContentRef = useRef<HTMLDivElement>(null);
     const scrollEndRef = useRef<HTMLDivElement>(null);
+    const headerMenuRef = useRef<HTMLDivElement>(null);
     const isNearBottomRef = useRef(true);
 
     const messages = useMemo(() => conversation?.messages || [], [conversation?.messages]);
@@ -812,7 +824,20 @@ export const ChatTab: React.FC<ChatTabProps> = memo(
     useEffect(() => {
       setVisibleCount(INITIAL_VISIBLE_MESSAGES);
       isNearBottomRef.current = true;
+      setShowScrollDown(false);
+      setHeaderMenuOpen(false);
     }, [conversation?.id]);
+
+    useEffect(() => {
+      if (!headerMenuOpen) return;
+      const handleOutside = (e: MouseEvent) => {
+        if (headerMenuRef.current && !headerMenuRef.current.contains(e.target as Node)) {
+          setHeaderMenuOpen(false);
+        }
+      };
+      document.addEventListener('mousedown', handleOutside);
+      return () => document.removeEventListener('mousedown', handleOutside);
+    }, [headerMenuOpen]);
 
     const hiddenCount = Math.max(0, messages.length - visibleCount);
     const visibleMessages = useMemo(
@@ -850,7 +875,15 @@ export const ChatTab: React.FC<ChatTabProps> = memo(
       const el = scrollContainerRef.current;
       if (!el) return;
       const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-      isNearBottomRef.current = distFromBottom < 140;
+      const near = distFromBottom < 140;
+      isNearBottomRef.current = near;
+      setShowScrollDown(!near && el.scrollHeight - el.clientHeight > 220);
+    }, []);
+
+    const handleJumpToBottom = useCallback(() => {
+      isNearBottomRef.current = true;
+      setShowScrollDown(false);
+      scrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }, []);
 
     // Scroll smoothly as new messages arrive or ResizeObserver detects smooth streaming growth
@@ -935,35 +968,55 @@ export const ChatTab: React.FC<ChatTabProps> = memo(
       [onSendMessage]
     );
 
-    return (
-      <div className="flex flex-col h-full bg-[#F5F6F8] dark:bg-[#0B0E11] text-slate-900 dark:text-slate-100 transition-colors duration-200">
-        {/* Top Bar */}
-        <header className="sticky top-0 z-20 px-3 sm:px-4 pt-safe bg-white/88 dark:bg-[#0B0E11]/90 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/[0.06] shrink-0">
-          <div className="min-h-[58px] py-1.5 flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={onBackToChats}
-              className="lg:hidden min-h-[44px] px-1.5 -ml-1 rounded-xl text-sm font-medium text-[var(--accent-text)] hover:opacity-80 flex items-center gap-0.5 whitespace-nowrap shrink-0 transition-opacity"
-            >
-              <ChevronLeft className="w-5 h-5" />
-              <span>Chats</span>
-            </button>
+    const hasActiveMemory = Boolean(conversation?.memory || settings.globalMemory);
 
-            <div className="flex-1 min-w-0 flex flex-col items-center lg:items-start">
-              <div className="flex items-center gap-1.5 max-w-full">
+    return (
+      <div className="flex flex-col h-full bg-[#F5F6F8] dark:bg-[#0B0E11] text-slate-900 dark:text-slate-100 transition-colors duration-200 relative">
+        {/* Top Bar — Decluttered & Apple-crisp */}
+        <header className="sticky top-0 z-20 px-3 sm:px-4 pt-safe bg-white/85 dark:bg-[#0B0E11]/88 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/[0.06] shrink-0">
+          <div className="min-h-[56px] py-1.5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={onBackToChats}
+                className="lg:hidden min-h-[42px] px-1.5 -ml-1 rounded-xl text-sm font-medium text-[var(--accent-text)] hover:opacity-80 flex items-center gap-0.5 whitespace-nowrap shrink-0 transition-opacity"
+              >
+                <ChevronLeft className="w-5 h-5" />
+                <span>Chats</span>
+              </button>
+
+              {onToggleSidebar && (
+                <button
+                  type="button"
+                  onClick={onToggleSidebar}
+                  aria-label={sidebarCollapsed ? 'Show sidebar' : 'Hide sidebar'}
+                  title={sidebarCollapsed ? 'Show sidebar' : 'Hide sidebar'}
+                  className="hidden lg:flex min-h-[38px] min-w-[38px] rounded-xl bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-slate-200/85 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 items-center justify-center transition-colors apple-card"
+                >
+                  {sidebarCollapsed ? (
+                    <PanelLeftOpen className="w-4 h-4" />
+                  ) : (
+                    <PanelLeftClose className="w-4 h-4" />
+                  )}
+                </button>
+              )}
+            </div>
+
+            <div className="flex-1 min-w-0 flex items-center justify-center md:flex-col md:items-start">
+              <div className="flex items-center gap-2 max-w-full">
                 <ArevirSmileyAvatar
                   mode={isStreaming ? 'thinking' : 'idle'}
                   size="xs"
                   className="shrink-0"
                 />
-                <span className="font-display text-sm sm:text-base font-bold tracking-tight truncate text-slate-900 dark:text-white">
+                <span className="hidden md:inline font-display text-sm sm:text-base font-bold tracking-tight whitespace-nowrap text-slate-900 dark:text-white">
                   ArevirVan <span className="text-[var(--accent-text)]">AI</span>
                 </span>
               </div>
-              <div className="flex items-center gap-1.5 text-[10px] font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap max-w-full overflow-hidden mt-0.5">
+              <div className="hidden md:flex items-center gap-1.5 text-[10px] font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap max-w-full overflow-hidden mt-0.5">
                 {conversation && conversation.messages.length > 0 && (
                   <>
-                    <span className="truncate max-w-[110px] sm:max-w-[200px] text-slate-700 dark:text-slate-300 font-sans font-medium">
+                    <span className="truncate max-w-[140px] lg:max-w-[220px] text-slate-700 dark:text-slate-300 font-sans font-medium">
                       {conversation.title}
                     </span>
                     <span aria-hidden="true" className="shrink-0">
@@ -971,7 +1024,7 @@ export const ChatTab: React.FC<ChatTabProps> = memo(
                     </span>
                   </>
                 )}
-                <span className="truncate max-w-[85px] sm:max-w-[130px]">
+                <span className="truncate max-w-[100px] lg:max-w-[130px]">
                   {activeProfile ? activeProfile.name : 'Default API'}
                 </span>
                 <span aria-hidden="true" className="shrink-0">
@@ -990,54 +1043,104 @@ export const ChatTab: React.FC<ChatTabProps> = memo(
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
-              {(conversation?.memory || settings.globalMemory) && (
-                <button
-                  type="button"
-                  onClick={onOpenSettings}
-                  title="Persistent memory active for this chat"
-                  className="min-h-[40px] min-w-[40px] rounded-xl bg-[var(--accent-soft)] hover:opacity-85 border border-[var(--accent-border)] text-[var(--accent-text)] flex items-center justify-center transition-all"
-                >
-                  <Brain className="w-4 h-4" />
-                </button>
-              )}
-
-              {conversation && conversation.messages.length > 0 && (
-                <button
-                  type="button"
-                  onClick={onOpenExportModal}
-                  aria-label="Export conversation"
-                  title="Export JSON / Text / Photo"
-                  className="min-h-[40px] min-w-[40px] rounded-xl bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-slate-200/90 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center justify-center transition-colors apple-card"
-                >
-                  <Share className="w-4 h-4" />
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={onOpenJanitorMaker}
-                aria-label="Creator Studio"
-                title="Creator Studio"
-                className="min-h-[40px] min-w-[40px] rounded-xl bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-slate-200/90 dark:border-white/[0.08] text-[var(--accent-text)] flex items-center justify-center transition-colors apple-card"
-              >
-                <Bot className="w-4 h-4" />
-              </button>
-
               <button
                 type="button"
                 onClick={onOpenModelSheet}
                 title={settings.model}
-                className="min-h-[40px] px-2.5 sm:px-3 rounded-full bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-slate-200/90 dark:border-white/[0.08] text-[11px] sm:text-xs font-mono font-medium text-slate-800 dark:text-slate-200 flex items-center gap-1 sm:gap-1.5 max-w-[122px] sm:max-w-[205px] transition-colors apple-card"
+                className="min-h-[38px] sm:min-h-[40px] px-3 rounded-full bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-slate-200/90 dark:border-white/[0.08] text-[11px] sm:text-xs font-mono font-medium text-slate-800 dark:text-slate-200 flex items-center gap-1.5 max-w-[140px] sm:max-w-[220px] transition-colors apple-card"
               >
                 <span className="truncate">{getShortModelName(settings.model)}</span>
                 <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               </button>
 
+              <div className="relative" ref={headerMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setHeaderMenuOpen((v) => !v)}
+                  aria-label="More actions"
+                  title="App Builder, Creator, Export & Memory"
+                  className={`min-h-[38px] min-w-[38px] sm:min-h-[40px] sm:min-w-[40px] rounded-xl border flex items-center justify-center transition-colors apple-card ${
+                    headerMenuOpen
+                      ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent-text)]'
+                      : 'bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border-slate-200/90 dark:border-white/[0.08] text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  <MoreHorizontal className="w-4 h-4" />
+                </button>
+
+                <AnimatePresence>
+                  {headerMenuOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, scale: 0.95, y: -4 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.95, y: -4 }}
+                      transition={{ duration: 0.14 }}
+                      className="absolute right-0 mt-2 w-56 rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/90 dark:border-white/[0.1] shadow-xl p-1.5 z-40 apple-card"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHeaderMenuOpen(false);
+                          onOpenBuilder();
+                        }}
+                        className="w-full min-h-[42px] px-3 rounded-xl hover:bg-slate-100 dark:hover:bg-white/[0.06] text-left text-xs font-medium text-slate-800 dark:text-slate-100 flex items-center gap-2.5 transition-colors"
+                      >
+                        <Sparkles className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
+                        <span className="flex-1">App Builder &amp; Preview</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHeaderMenuOpen(false);
+                          onOpenJanitorMaker();
+                        }}
+                        className="w-full min-h-[42px] px-3 rounded-xl hover:bg-slate-100 dark:hover:bg-white/[0.06] text-left text-xs font-medium text-slate-800 dark:text-slate-100 flex items-center gap-2.5 transition-colors"
+                      >
+                        <Bot className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
+                        <span className="flex-1">Creator Studio</span>
+                      </button>
+
+                      {conversation && conversation.messages.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setHeaderMenuOpen(false);
+                            onOpenExportModal();
+                          }}
+                          className="w-full min-h-[42px] px-3 rounded-xl hover:bg-slate-100 dark:hover:bg-white/[0.06] text-left text-xs font-medium text-slate-800 dark:text-slate-100 flex items-center gap-2.5 transition-colors"
+                        >
+                          <Share className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
+                          <span className="flex-1">Export Chat</span>
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHeaderMenuOpen(false);
+                          onOpenSettings();
+                        }}
+                        className="w-full min-h-[42px] px-3 rounded-xl hover:bg-slate-100 dark:hover:bg-white/[0.06] text-left text-xs font-medium text-slate-800 dark:text-slate-100 flex items-center justify-between gap-2.5 transition-colors"
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <Brain className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
+                          <span>Memory &amp; API</span>
+                        </span>
+                        <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                          {hasActiveMemory ? 'Active' : 'Off'}
+                        </span>
+                      </button>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+
               <button
                 type="button"
                 onClick={onOpenSettings}
                 aria-label="Open Settings"
-                className="lg:hidden min-h-[40px] min-w-[40px] rounded-xl bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-slate-200/90 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center justify-center transition-colors apple-card"
+                className="lg:hidden min-h-[38px] min-w-[38px] sm:min-h-[40px] sm:min-w-[40px] rounded-xl bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-slate-200/90 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center justify-center transition-colors apple-card"
               >
                 <Settings className="w-4 h-4" />
               </button>
@@ -1062,9 +1165,13 @@ export const ChatTab: React.FC<ChatTabProps> = memo(
           className="flex-1 overflow-y-auto px-3 sm:px-6 py-4"
         >
           {messages.length === 0 ? (
-            <div className="max-w-xl mx-auto py-8 sm:py-12 flex flex-col items-center text-center">
-              <ArevirSmileyAvatar mode="hero" size="lg" className="mb-4" />
-              <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight">
+            <div className="relative max-w-xl mx-auto py-8 sm:py-12 flex flex-col items-center text-center">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-6 left-1/2 -translate-x-1/2 w-64 h-64 rounded-full ambient-hero-glow opacity-55 blur-2xl"
+              />
+              <ArevirSmileyAvatar mode="hero" size="lg" className="mb-4 relative z-10" />
+              <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight relative z-10">
                 <span className="text-slate-900 dark:text-white">ArevirVan </span>
                 <span className="text-[var(--accent-text)]">AI</span>
               </h1>
@@ -1197,6 +1304,28 @@ export const ChatTab: React.FC<ChatTabProps> = memo(
             </div>
           )}
         </div>
+
+        {/* Floating Jump-to-Bottom Button */}
+        <AnimatePresence>
+          {showScrollDown && messages.length > 0 && (
+            <motion.div
+              initial={{ opacity: 0, y: 8, scale: 0.9 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 8, scale: 0.9 }}
+              transition={{ duration: 0.16 }}
+              className="pointer-events-none absolute right-4 sm:right-8 bottom-[132px] z-20"
+            >
+              <button
+                type="button"
+                onClick={handleJumpToBottom}
+                aria-label="Scroll to latest message"
+                className="pointer-events-auto min-h-[40px] min-w-[40px] rounded-full bg-white/95 dark:bg-[#1A2129]/95 backdrop-blur-md border border-slate-200/90 dark:border-white/[0.12] text-slate-700 dark:text-slate-200 hover:text-[var(--accent-text)] shadow-lg flex items-center justify-center transition-all active:scale-95"
+              >
+                <ArrowDown className="w-4 h-4" />
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Isolated Composer — typing never re-renders message history */}
         <ChatComposer
