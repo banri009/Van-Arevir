@@ -8,6 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Clapperboard,
   Code2,
   Copy,
   Download,
@@ -69,6 +70,7 @@ interface ChatTabProps {
   onOpenBuilder: () => void;
   onOpenApkStudio: () => void;
   onOpenJanitorMaker: () => void;
+  onOpenEntertainment: () => void;
   onOpenSettings: () => void;
 }
 
@@ -807,6 +809,7 @@ export const ChatTab: React.FC<ChatTabProps> = memo(
     onOpenBuilder,
     onOpenApkStudio,
     onOpenJanitorMaker,
+    onOpenEntertainment,
     onOpenSettings,
   }) => {
     const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
@@ -1116,6 +1119,18 @@ export const ChatTab: React.FC<ChatTabProps> = memo(
                       >
                         <Bot className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
                         <span className="flex-1">Creator Studio</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHeaderMenuOpen(false);
+                          onOpenEntertainment();
+                        }}
+                        className="w-full min-h-[42px] px-3 rounded-xl hover:bg-slate-100 dark:hover:bg-white/[0.06] text-left text-xs font-medium text-slate-800 dark:text-slate-100 flex items-center gap-2.5 transition-colors"
+                      >
+                        <Clapperboard className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
+                        <span className="flex-1">Entertainment Radar</span>
                       </button>
 
                       {conversation && conversation.messages.length > 0 && (

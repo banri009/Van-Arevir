@@ -2,13 +2,16 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Highlight } from 'prism-react-renderer';
 import JSZip from 'jszip';
 import {
+  Activity,
   AlertCircle,
   AlertTriangle,
   ArrowUp,
+  Brain,
   Check,
   CheckCircle2,
   ChevronDown,
   ClipboardPaste,
+  Clock,
   Code2,
   Copy,
   Download,
@@ -37,6 +40,7 @@ import {
   Undo2,
   Upload,
   Wrench,
+  Zap,
 } from 'lucide-react';
 import {
   AppSettings,
@@ -595,6 +599,51 @@ export const AppBuilderTab: React.FC<AppBuilderTabProps> = ({
   const [promptInput, setPromptInput] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
   const [streamingReply, setStreamingReply] = useState('');
+  const [streamingThinking, setStreamingThinking] = useState('');
+  const [buildStage, setBuildStage] = useState<'connecting' | 'thinking' | 'coding' | 'finalizing'>('connecting');
+  const [buildStartedAt, setBuildStartedAt] = useState<number | null>(null);
+  const [firstTokenAt, setFirstTokenAt] = useState<number | null>(null);
+  const [elapsedMs, setElapsedMs] = useState(0);
+  const [buildPayloadMeta, setBuildPayloadMeta] = useState<{
+    contextKb: number;
+    historyCount: number;
+    overlayMode: boolean;
+  } | null>(null);
+  const [expandedMsgThinkingId, setExpandedMsgThinkingId] = useState<string | null>(null);
+
+  const [showLiveMonitor, setShowLiveMonitor] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('arevirvan_builder_live_monitor');
+      return saved === null ? true : saved === '1';
+    } catch {
+      return true;
+    }
+  });
+  const [showLiveThinking, setShowLiveThinking] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('arevirvan_builder_live_thinking');
+      return saved === null ? true : saved === '1';
+    } catch {
+      return true;
+    }
+  });
+  const [showLiveCodeStream, setShowLiveCodeStream] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('arevirvan_builder_live_stream');
+      return saved === null ? true : saved === '1';
+    } catch {
+      return true;
+    }
+  });
+  const [fastBuildMode, setFastBuildMode] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('arevirvan_builder_fast_mode');
+      return saved === '1';
+    } catch {
+      return false;
+    }
+  });
+
   const [projectPickerOpen, setProjectPickerOpen] = useState(false);
 
   const [isEditingCode, setIsEditingCode] = useState(false);
@@ -604,6 +653,9 @@ export const AppBuilderTab: React.FC<AppBuilderTabProps> = ({
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   const [exportNotice, setExportNotice] = useState('');
+
+  const thinkingStreamRef = useRef<HTMLPreElement>(null);
+  const codeStreamRef = useRef<HTMLPreElement>(null);
 
   // Preview stage size measurement for auto-scale fit on phones
   const previewStageRef = useRef<HTMLDivElement>(null);
@@ -646,6 +698,38 @@ export const AppBuilderTab: React.FC<AppBuilderTabProps> = ({
   useEffect(() => {
     saveBuilderProjects(projects);
   }, [projects]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('arevirvan_builder_live_monitor', showLiveMonitor ? '1' : '0');
+      localStorage.setItem('arevirvan_builder_live_thinking', showLiveThinking ? '1' : '0');
+      localStorage.setItem('arevirvan_builder_live_stream', showLiveCodeStream ? '1' : '0');
+      localStorage.setItem('arevirvan_builder_fast_mode', fastBuildMode ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
+  }, [showLiveMonitor, showLiveThinking, showLiveCodeStream, fastBuildMode]);
+
+  useEffect(() => {
+    if (!isGenerating || !buildStartedAt) return;
+    setElapsedMs(Date.now() - buildStartedAt);
+    const timer = setInterval(() => {
+      setElapsedMs(Date.now() - buildStartedAt);
+    }, 250);
+    return () => clearInterval(timer);
+  }, [isGenerating, buildStartedAt]);
+
+  useEffect(() => {
+    if (thinkingStreamRef.current) {
+      thinkingStreamRef.current.scrollTop = thinkingStreamRef.current.scrollHeight;
+    }
+  }, [streamingThinking]);
+
+  useEffect(() => {
+    if (codeStreamRef.current) {
+      codeStreamRef.current.scrollTop = codeStreamRef.current.scrollHeight;
+    }
+  }, [streamingReply]);
 
   useEffect(() => {
     setTokenInput(settings.githubToken || '');
@@ -820,8 +904,16 @@ export const AppBuilderTab: React.FC<AppBuilderTabProps> = ({
       return;
     }
 
+    const startTime = Date.now();
+    let recordedFirstTokenAt: number | null = null;
+
     setPreviewError('');
     setStreamingReply('');
+    setStreamingThinking('');
+    setBuildStage('connecting');
+    setBuildStartedAt(startTime);
+    setFirstTokenAt(null);
+    setElapsedMs(0);
     setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 40);
 
     setIsGenerating(true);
@@ -831,7 +923,8 @@ export const AppBuilderTab: React.FC<AppBuilderTabProps> = ({
     const isHugeCompiledBundle = currentHtmlCode.length > 85000;
 
     // Build message context for sendChatRequest, guarding huge compiled APK bundles from overflowing context
-    const apiMessages: ChatMessage[] = historySnapshot.slice(-8).map((m, idx, arr) => {
+    const recentSlice = historySnapshot.slice(-8);
+    const apiMessages: ChatMessage[] = recentSlice.map((m, idx, arr) => {
       const isLatestUser = idx === arr.length - 1 && m.role === 'user';
       let contentWithCode = m.content;
       if (isLatestUser && currentHtmlCode) {
@@ -861,10 +954,27 @@ User request: ${m.content}`;
       };
     });
 
+    const totalPayloadChars = apiMessages.reduce((acc, m) => acc + m.content.length, 0);
+    setBuildPayloadMeta({
+      contextKb: Math.max(1, Math.round(totalPayloadChars / 1024)),
+      historyCount: apiMessages.length,
+      overlayMode: isHugeCompiledBundle,
+    });
+
     const builderSettings: AppSettings = {
       ...settings,
       systemPrompt: buildSystemPrompt(targetPlatform, orientation),
       webSearchEnabled: false,
+      ...(fastBuildMode
+        ? {
+            thinkingEffort: 'minimal',
+            hideThinkingCompletely: true,
+          }
+        : showLiveThinking
+        ? {
+            hideThinkingCompletely: false,
+          }
+        : {}),
     };
 
     try {
@@ -873,11 +983,27 @@ User request: ${m.content}`;
         builderSettings,
         {
           signal: controller.signal,
-          onUpdate: (partial) => setStreamingReply(partial.content),
+          onUpdate: (partial) => {
+            const hasContent = Boolean(partial.content && partial.content.length > 0);
+            const hasThinking = Boolean(partial.thinking && partial.thinking.length > 0);
+            if (!recordedFirstTokenAt && (hasContent || hasThinking)) {
+              recordedFirstTokenAt = Date.now();
+              setFirstTokenAt(recordedFirstTokenAt);
+            }
+            if (hasContent) {
+              setBuildStage('coding');
+            } else if (hasThinking) {
+              setBuildStage('thinking');
+            }
+            setStreamingReply(partial.content);
+            setStreamingThinking(partial.thinking);
+          },
         },
         ''
       );
 
+      setBuildStage('finalizing');
+      const durationMs = Date.now() - startTime;
       let extracted = extractAppCodeFromResponse(result.content);
       if (extracted && isHugeCompiledBundle) {
         const looksFullDoc = /<!doctype\s+html|<html[\s>]/i.test(extracted) && extracted.length > 40000;
@@ -894,6 +1020,8 @@ User request: ${m.content}`;
               ? 'Applied enhancement layer onto your APK web bundle.'
               : 'App updated and rendered in Live Preview.')
           : result.content,
+        thinking: result.thinking?.trim() ? result.thinking.trim() : undefined,
+        buildDurationMs: durationMs,
         timestamp: Date.now(),
         model: settings.model,
         hasCode: Boolean(extracted),
@@ -924,6 +1052,7 @@ User request: ${m.content}`;
           role: 'assistant',
           content: '',
           error: errMsg,
+          buildDurationMs: Date.now() - startTime,
           timestamp: Date.now(),
           model: settings.model,
         };
@@ -936,6 +1065,10 @@ User request: ${m.content}`;
     } finally {
       setIsGenerating(false);
       setStreamingReply('');
+      setStreamingThinking('');
+      setBuildStartedAt(null);
+      setFirstTokenAt(null);
+      setBuildPayloadMeta(null);
       abortRef.current = null;
       setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 60);
     }
@@ -1237,48 +1370,110 @@ User request: ${m.content}`;
   const activeThemeObj = SYNTAX_THEMES[settings.syntaxTheme] || SYNTAX_THEMES.oneDark;
   const lineCount = codeMeta.lineCount;
 
-  // Target Controls Selector UI (Touch vs PC Keyboard vs Both)
+  // Target Controls & Live Monitor Toggle Strip
   const renderTargetControlsBar = () => (
-    <div className="px-3 pt-2.5 pb-1.5 border-t border-slate-200/80 dark:border-white/[0.06] bg-white/85 dark:bg-[#0B0E11]/92 flex items-center justify-between gap-2 flex-wrap shrink-0">
-      <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-        Made for:
-      </span>
-      <div className="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-slate-100 dark:bg-[#13181E] border border-slate-200/80 dark:border-white/[0.08]">
-        {(
-          [
-            { id: 'mobile', label: 'Phone · Touch', shortLabel: 'Touch', icon: Hand },
-            { id: 'desktop', label: 'PC · Keys', shortLabel: 'PC', icon: Keyboard },
-            { id: 'both', label: 'Both', shortLabel: 'Both', icon: Laptop },
-          ] as Array<{
-            id: TargetPlatform;
-            label: string;
-            shortLabel: string;
-            icon: typeof Hand;
-          }>
-        ).map((item) => {
-          const Icon = item.icon;
-          const active = targetPlatform === item.id;
-          return (
+    <div className="px-3 pt-2 pb-1.5 border-t border-slate-200/80 dark:border-white/[0.06] bg-white/85 dark:bg-[#0B0E11]/92 space-y-1.5 shrink-0">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+          Made for:
+        </span>
+        <div className="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-slate-100 dark:bg-[#13181E] border border-slate-200/80 dark:border-white/[0.08]">
+          {(
+            [
+              { id: 'mobile', label: 'Phone · Touch', shortLabel: 'Touch', icon: Hand },
+              { id: 'desktop', label: 'PC · Keys', shortLabel: 'PC', icon: Keyboard },
+              { id: 'both', label: 'Both', shortLabel: 'Both', icon: Laptop },
+            ] as Array<{
+              id: TargetPlatform;
+              label: string;
+              shortLabel: string;
+              icon: typeof Hand;
+            }>
+          ).map((item) => {
+            const Icon = item.icon;
+            const active = targetPlatform === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setTargetPlatform(item.id);
+                  if (item.id === 'mobile') setViewport('mobile');
+                  if (item.id === 'desktop') setViewport('full');
+                }}
+                className={`min-h-[28px] px-2 rounded-lg text-[11px] font-semibold flex items-center gap-1 transition-colors whitespace-nowrap ${
+                  active
+                    ? 'bg-white dark:bg-[#1F2937] text-[var(--accent-text)] shadow-sm'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                }`}
+              >
+                <Icon className="w-3 h-3 shrink-0" />
+                <span className="sm:hidden">{item.shortLabel}</span>
+                <span className="hidden sm:inline">{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Live Progress & Speed Toggles */}
+      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+        <button
+          type="button"
+          onClick={() => setShowLiveMonitor((v) => !v)}
+          className={`min-h-[26px] px-2 rounded-lg border text-[10px] font-semibold flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
+            showLiveMonitor
+              ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent-text)]'
+              : 'bg-slate-100 dark:bg-[#13181E] border-slate-200/80 dark:border-white/[0.08] text-slate-500 dark:text-slate-400'
+          }`}
+        >
+          <Activity className="w-3 h-3" />
+          <span>Live View {showLiveMonitor ? 'ON' : 'OFF'}</span>
+        </button>
+
+        {showLiveMonitor && (
+          <>
             <button
-              key={item.id}
               type="button"
-              onClick={() => {
-                setTargetPlatform(item.id);
-                if (item.id === 'mobile') setViewport('mobile');
-                if (item.id === 'desktop') setViewport('full');
-              }}
-              className={`min-h-[28px] px-2 rounded-lg text-[11px] font-semibold flex items-center gap-1 transition-colors whitespace-nowrap ${
-                active
-                  ? 'bg-white dark:bg-[#1F2937] text-[var(--accent-text)] shadow-sm'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+              onClick={() => setShowLiveThinking((v) => !v)}
+              className={`min-h-[26px] px-2 rounded-lg border text-[10px] font-semibold flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
+                showLiveThinking
+                  ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent-text)]'
+                  : 'bg-slate-100 dark:bg-[#13181E] border-slate-200/80 dark:border-white/[0.08] text-slate-500 dark:text-slate-400'
               }`}
             >
-              <Icon className="w-3 h-3 shrink-0" />
-              <span className="sm:hidden">{item.shortLabel}</span>
-              <span className="hidden sm:inline">{item.label}</span>
+              <Brain className="w-3 h-3" />
+              <span>Thoughts {showLiveThinking ? 'ON' : 'OFF'}</span>
             </button>
-          );
-        })}
+
+            <button
+              type="button"
+              onClick={() => setShowLiveCodeStream((v) => !v)}
+              className={`min-h-[26px] px-2 rounded-lg border text-[10px] font-semibold flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
+                showLiveCodeStream
+                  ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent-text)]'
+                  : 'bg-slate-100 dark:bg-[#13181E] border-slate-200/80 dark:border-white/[0.08] text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              <Code2 className="w-3 h-3" />
+              <span>Stream {showLiveCodeStream ? 'ON' : 'OFF'}</span>
+            </button>
+          </>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setFastBuildMode((v) => !v)}
+          title="Skip heavy reasoning for faster HTML code generation"
+          className={`min-h-[26px] px-2 rounded-lg border text-[10px] font-semibold flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
+            fastBuildMode
+              ? 'bg-amber-500/15 border-amber-500/35 text-amber-600 dark:text-amber-300'
+              : 'bg-slate-100 dark:bg-[#13181E] border-slate-200/80 dark:border-white/[0.08] text-slate-500 dark:text-slate-400'
+          }`}
+        >
+          <Zap className="w-3 h-3" />
+          <span>Fast Build {fastBuildMode ? 'ON' : 'OFF'}</span>
+        </button>
       </div>
     </div>
   );
@@ -1297,7 +1492,7 @@ User request: ${m.content}`;
                     App Builder Studio
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Choose Phone Touch or PC controls below, build your app, and test it live.
+                    Choose Phone Touch or PC controls below, build your app, and watch live AI progress.
                   </p>
                 </div>
               </div>
@@ -1372,8 +1567,15 @@ User request: ${m.content}`;
             }
             return (
               <div key={msg.id} className="space-y-1.5 min-w-0">
-                <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
-                  {msg.model ? getShortModelName(msg.model) : getShortModelName(settings.model)}
+                <div className="flex items-center justify-between gap-2 min-w-0">
+                  <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
+                    {msg.model ? getShortModelName(msg.model) : getShortModelName(settings.model)}
+                  </div>
+                  {typeof msg.buildDurationMs === 'number' && msg.buildDurationMs > 0 && (
+                    <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500 shrink-0 tabular-nums">
+                      {(msg.buildDurationMs / 1000).toFixed(1)}s
+                    </span>
+                  )}
                 </div>
                 {msg.error ? (
                   <div className="rounded-2xl bg-rose-500/10 border border-rose-500/25 px-3.5 py-2.5 text-xs text-rose-700 dark:text-rose-200 space-y-2 break-words [overflow-wrap:anywhere]">
@@ -1407,6 +1609,32 @@ User request: ${m.content}`;
                   </div>
                 ) : (
                   <div className="rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/85 dark:border-white/[0.08] p-3 text-xs sm:text-sm text-slate-800 dark:text-slate-200 space-y-2 apple-card min-w-0">
+                    {msg.thinking && (
+                      <div className="rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200/80 dark:border-white/[0.07] p-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedMsgThinkingId((curr) => (curr === msg.id ? null : msg.id))
+                          }
+                          className="w-full flex items-center justify-between gap-2 text-[11px] font-semibold text-[var(--accent-text)]"
+                        >
+                          <span className="inline-flex items-center gap-1.5">
+                            <Brain className="w-3.5 h-3.5" />
+                            <span>AI Thinking Process ({msg.thinking.length.toLocaleString()} chars)</span>
+                          </span>
+                          <ChevronDown
+                            className={`w-3.5 h-3.5 transition-transform ${
+                              expandedMsgThinkingId === msg.id ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </button>
+                        {expandedMsgThinkingId === msg.id && (
+                          <pre className="mt-2 max-h-48 overflow-y-auto text-[11px] font-mono text-slate-600 dark:text-slate-400 whitespace-pre-wrap break-words leading-relaxed m-0">
+                            {msg.thinking}
+                          </pre>
+                        )}
+                      </div>
+                    )}
                     <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
                       {msg.content}
                     </p>
@@ -1474,15 +1702,142 @@ User request: ${m.content}`;
         )}
 
         {isGenerating && (
-          <div className="min-w-0 w-full rounded-2xl bg-white dark:bg-[#13181E] border border-[var(--accent-border)] p-3.5 space-y-2 apple-card overflow-hidden">
-            <div className="flex items-center gap-2 text-xs font-semibold text-[var(--accent-text)]">
-              <ArevirSmileyAvatar mode="thinking" size="xs" />
-              <span>Building app code...</span>
+          <div className="min-w-0 w-full rounded-2xl bg-white dark:bg-[#13181E] border border-[var(--accent-border)] p-3.5 space-y-2.5 apple-card overflow-hidden">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[var(--accent-text)] min-w-0">
+                <ArevirSmileyAvatar mode="thinking" size="xs" />
+                <span className="truncate">
+                  {buildStage === 'connecting'
+                    ? 'Connecting & sending prompt…'
+                    : buildStage === 'thinking'
+                    ? 'AI is thinking & planning…'
+                    : buildStage === 'coding'
+                    ? 'Writing HTML5 app code…'
+                    : 'Finalizing Live Preview…'}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-[#0B0E11] border border-slate-200/80 dark:border-white/[0.08] text-[11px] font-mono text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 tabular-nums">
+                  <Clock className="w-3 h-3 text-[var(--accent-text)]" />
+                  {(elapsedMs / 1000).toFixed(1)}s
+                </span>
+                {firstTokenAt && buildStartedAt && (
+                  <span className="px-1.5 py-0.5 rounded-lg bg-[var(--accent-soft)] text-[10px] font-mono text-[var(--accent-text)] tabular-nums">
+                    TTFT {((firstTokenAt - buildStartedAt) / 1000).toFixed(1)}s
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowLiveMonitor((v) => !v)}
+                  className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-white/[0.06] text-[10px] font-semibold text-slate-600 dark:text-slate-300"
+                >
+                  {showLiveMonitor ? 'Compact' : 'Details'}
+                </button>
+              </div>
             </div>
-            {streamingReply && (
-              <pre className="max-h-36 w-full max-w-full overflow-y-auto overflow-x-hidden text-[11px] font-mono text-slate-500 dark:text-slate-400 whitespace-pre-wrap break-all [overflow-wrap:anywhere] m-0">
-                {streamingReply.slice(-600)}
-              </pre>
+
+            {showLiveMonitor && (
+              <>
+                {/* 4-Stage Live Pipeline */}
+                <div className="grid grid-cols-4 gap-1 text-[10px] font-semibold">
+                  {(
+                    [
+                      { id: 'connecting', label: buildPayloadMeta ? `Send ${buildPayloadMeta.contextKb}KB` : 'Send' },
+                      { id: 'thinking', label: 'Think' },
+                      { id: 'coding', label: 'Code' },
+                      { id: 'finalizing', label: 'Preview' },
+                    ] as Array<{ id: typeof buildStage; label: string }>
+                  ).map((step, idx) => {
+                    const order = ['connecting', 'thinking', 'coding', 'finalizing'];
+                    const currIdx = order.indexOf(buildStage);
+                    const reached = idx <= currIdx;
+                    const active = idx === currIdx;
+                    return (
+                      <div
+                        key={step.id}
+                        className={`px-1.5 py-1 rounded-lg text-center truncate border transition-colors ${
+                          active
+                            ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent-text)]'
+                            : reached
+                            ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-slate-50 dark:bg-[#0B0E11] border-slate-200/70 dark:border-white/[0.06] text-slate-400 dark:text-slate-500'
+                        }`}
+                      >
+                        {step.label}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Payload & Live Byte/Line Counters */}
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                  <span>
+                    {buildPayloadMeta
+                      ? `Context: ${buildPayloadMeta.contextKb} KB (${buildPayloadMeta.historyCount} msgs${
+                          buildPayloadMeta.overlayMode ? ' · overlay' : ''
+                        })`
+                      : 'Preparing request…'}
+                  </span>
+                  <span className="tabular-nums">
+                    {streamingThinking ? `Thought: ${streamingThinking.length.toLocaleString()} ch · ` : ''}
+                    {streamingReply
+                      ? `Code: ${streamingReply.length.toLocaleString()} ch · ${streamingReply.split('\n').length} lines`
+                      : 'Waiting for stream…'}
+                  </span>
+                </div>
+
+                {/* Helpful Wait Diagnosis if Upstream Model Takes >7s Before First Token */}
+                {!firstTokenAt && elapsedMs > 7000 && (
+                  <div className="rounded-xl bg-amber-500/10 border border-amber-500/25 px-2.5 py-2 text-[11px] text-amber-800 dark:text-amber-200 leading-relaxed">
+                    Still waiting on <span className="font-mono">{getShortModelName(settings.model)}</span> to start streaming
+                    {buildPayloadMeta && buildPayloadMeta.contextKb > 25
+                      ? ` (large ${buildPayloadMeta.contextKb} KB prompt takes longer to read)`
+                      : ''}
+                    .{' '}
+                    {!fastBuildMode &&
+                      'Tip: reasoning models often think silently before coding — turn on Fast Build below for quicker replies next time.'}
+                  </div>
+                )}
+
+                {/* Live AI Thinking Stream */}
+                {showLiveThinking && streamingThinking && (
+                  <div className="rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200/80 dark:border-white/[0.08] p-2.5 space-y-1">
+                    <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-[var(--accent-text)]">
+                      <span className="inline-flex items-center gap-1">
+                        <Brain className="w-3 h-3" />
+                        <span>Live AI Thinking</span>
+                      </span>
+                      <span className="font-mono tabular-nums">{streamingThinking.length.toLocaleString()} chars</span>
+                    </div>
+                    <pre
+                      ref={thinkingStreamRef}
+                      className="max-h-36 w-full overflow-y-auto overflow-x-hidden text-[11px] font-mono text-slate-600 dark:text-slate-300 whitespace-pre-wrap break-words m-0 leading-relaxed"
+                    >
+                      {streamingThinking.slice(-1800)}
+                    </pre>
+                  </div>
+                )}
+
+                {/* Live HTML / Reply Stream */}
+                {showLiveCodeStream && streamingReply && (
+                  <div className="rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200/80 dark:border-white/[0.08] p-2.5 space-y-1">
+                    <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      <span className="inline-flex items-center gap-1">
+                        <Code2 className="w-3 h-3 text-[var(--accent-text)]" />
+                        <span>Live Output Stream</span>
+                      </span>
+                      <span className="font-mono tabular-nums">{streamingReply.split('\n').length} lines</span>
+                    </div>
+                    <pre
+                      ref={codeStreamRef}
+                      className="max-h-44 w-full overflow-y-auto overflow-x-hidden text-[11px] font-mono text-slate-700 dark:text-slate-300 whitespace-pre-wrap break-all [overflow-wrap:anywhere] m-0 leading-relaxed"
+                    >
+                      {streamingReply.slice(-2200)}
+                    </pre>
+                  </div>
+                )}
+              </>
             )}
           </div>
         )}

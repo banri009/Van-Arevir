@@ -271,12 +271,110 @@ export interface Conversation {
   messages: ChatMessage[];
 }
 
-export type AppTab = 'chat' | 'chats' | 'builder' | 'apk' | 'janitor' | 'settings';
+export type AppTab =
+  | 'chat'
+  | 'chats'
+  | 'builder'
+  | 'apk'
+  | 'janitor'
+  | 'entertainment'
+  | 'settings';
+
+export type EntertainmentCategory = 'music' | 'movies' | 'series' | 'anime' | 'games';
+
+export interface EntertainmentMusicTrack {
+  rank: number;
+  title: string;
+  artist: string;
+  streams?: string;
+  peakRank?: string;
+  daysOnChart?: string;
+  trend?: string;
+  url: string;
+  source: string;
+}
+
+export interface EntertainmentMovieItem {
+  id: string;
+  title: string;
+  releaseDate: string;
+  releaseStatus: 'released-today' | 'clean-hd' | 'theaters-only' | 'upcoming';
+  copyQuality: string;
+  summary: string;
+  imageUrl?: string;
+  url: string;
+  source: string;
+}
+
+export interface EntertainmentSeriesItem {
+  id: string;
+  title: string;
+  region: 'KR' | 'JP' | 'US' | 'CN' | 'Global';
+  episodeCode: string;
+  episodeTitle: string;
+  network: string;
+  airDateIso?: string;
+  statusLabel: string;
+  imageUrl?: string;
+  url: string;
+  source: string;
+}
+
+export interface EntertainmentAnimeItem {
+  id: string;
+  title: string;
+  nativeTitle?: string;
+  status: 'airing' | 'upcoming';
+  nextEpisode?: number;
+  totalEpisodes?: number | null;
+  airingAtUnix?: number;
+  format?: string;
+  genres: string[];
+  studio?: string;
+  imageUrl?: string;
+  url: string;
+  streamingLinks: Array<{ label: string; url: string }>;
+}
+
+export interface EntertainmentGameItem {
+  id: string;
+  title: string;
+  platform: 'Switch / Switch 2' | 'PC' | 'PS5' | 'Handheld' | 'Multi';
+  kind: 'release' | 'update-dlc' | 'rumor' | 'freebie';
+  dateHint: string;
+  summary: string;
+  imageUrl?: string;
+  url: string;
+  source: string;
+}
+
+export interface EntertainmentIntelItem {
+  id: string;
+  title: string;
+  snippet: string;
+  url: string;
+  source: string;
+  tag: string;
+}
+
+export interface EntertainmentFeedPayload {
+  category: EntertainmentCategory;
+  fetchedAt: number;
+  regionNote: string;
+  music?: EntertainmentMusicTrack[];
+  movies?: EntertainmentMovieItem[];
+  series?: EntertainmentSeriesItem[];
+  anime?: EntertainmentAnimeItem[];
+  games?: EntertainmentGameItem[];
+  intel: EntertainmentIntelItem[];
+}
 
 export interface BuilderMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
+  thinking?: string;
+  buildDurationMs?: number;
   timestamp: number;
   model?: string;
   hasCode?: boolean;

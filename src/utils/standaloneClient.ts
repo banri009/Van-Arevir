@@ -1,5 +1,18 @@
 import { Capacitor, CapacitorHttp, type HttpResponse } from '@capacitor/core';
-import type { ExcelMeta, InternetImageResult, LinkPreviewMeta, WebSearchResult } from '../types/chat';
+import type {
+  EntertainmentAnimeItem,
+  EntertainmentCategory,
+  EntertainmentFeedPayload,
+  EntertainmentGameItem,
+  EntertainmentIntelItem,
+  EntertainmentMovieItem,
+  EntertainmentMusicTrack,
+  EntertainmentSeriesItem,
+  ExcelMeta,
+  InternetImageResult,
+  LinkPreviewMeta,
+  WebSearchResult,
+} from '../types/chat';
 
 export function isStandaloneNative(): boolean {
   try {
@@ -1020,7 +1033,8 @@ function extractCandidateBaseUrlsFromText(text: string): string[] {
       /https:\/\/[a-z0-9.-]+\.[a-z]{2,}(?::\d+)?(?:\/[a-z0-9._-]+)*(?:\/(?:v1beta|v\d+(?:\.\d+)?|openai|inference\/v\d+|compatibility\/v\d+|compatible-mode\/v\d+|api\/paas\/v\d+)(?:\/openai)?)(?=\b|\/|[^a-zA-Z]|$)/gi
     ) || [];
   const ignoredHosts =
-    /(?:^|\.)(?:github\.com|raw\.githubusercontent\.com|gist\.github\.com|gitlab\.com|youtube\.com|youtu\.be|twitter\.com|x\.com|reddit\.com|redd\.it|medium\.com|linkedin\.com|facebook\.com|t\.me|discord\.gg|discord\.com|shields\.io|img\.shields\.io|badgen\.net|w3\.org|schema\.org|example\.com|example\.org|yourdomain\.com|localhost|fonts\.googleapis\.com|npmjs\.com|pypi\.org|wikipedia\.org|duckduckgo\.com|docs\.expo\.dev|openai\.com|anthropic\.com|ycombinator\.com|buymeacoffee\.com|ko-fi\.com|patreon\.com|stripe\.com|r\.jina\.ai)$/i;
+    /(?:^|\.)(?:github\.com|raw\.githubusercontent\.com|gist\.github\.com|gitlab\.com|youtube\.com|youtu\.be|twitter\.com|x\.com|reddit\.com|redd\.it|medium\.com|linkedin\.com|facebook\.com|t\.me|discord\.gg|discord\.com|shields\.io|img\.shields\.io|badgen\.net|w3\.org|schema\.org|example\.com|example\.org|yourdomain\.com|localhost|fonts\.googleapis\.com|npmjs\.com|pypi\.org|wikipedia\.org|duckduckgo\.com|docs\.expo\.dev|openai\.com|anthropic\.com|ycombinator\.com|buymeacoffee\.com|ko-fi\.com|patreon\.com|stripe\.com|r\.jina\.ai|pastebin\.com|paste\.ee|rentry\.co|bit\.ly|tinyurl\.com|t\.co|cutt\.ly|is\.gd|rb\.gy|shorturl\.at|adf\.ly|linkvertise\.com)$/i;
+  const suspiciousTlds = /\.(?:bond|click|loan|win|gq|tk|cf|ml|buzz|top|icu)$/i;
   const found = new Set<string>();
   for (const m of matches) {
     try {
@@ -1030,7 +1044,9 @@ function extractCandidateBaseUrlsFromText(text: string): string[] {
         .replace(/\/+$/, '');
       const u = new URL(cleaned);
       if (ignoredHosts.test(u.hostname)) continue;
-      if (/^your[-_.]|placeholder/i.test(u.hostname)) continue;
+      if (suspiciousTlds.test(u.hostname)) continue;
+      if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(u.hostname)) continue;
+      if (/^your[-_.]|placeholder|demo|test[-_.]?api|fake/i.test(u.hostname)) continue;
       found.add(cleaned);
     } catch {
       // ignore
@@ -1038,6 +1054,194 @@ function extractCandidateBaseUrlsFromText(text: string): string[] {
     if (found.size >= 15) break;
   }
   return Array.from(found);
+}
+
+const OFFICIAL_TRUSTED_HOSTS = [
+  'generativelanguage.googleapis.com',
+  'aistudio.google.com',
+  'ai.google.dev',
+  'api.groq.com',
+  'console.groq.com',
+  'openrouter.ai',
+  'models.github.ai',
+  'github.com',
+  'integrate.api.nvidia.com',
+  'build.nvidia.com',
+  'api.cerebras.ai',
+  'cloud.cerebras.ai',
+  'api.sambanova.ai',
+  'cloud.sambanova.ai',
+  'api.mistral.ai',
+  'console.mistral.ai',
+  'api.cohere.ai',
+  'cohere.com',
+  'router.huggingface.co',
+  'huggingface.co',
+  'api.together.xyz',
+  'together.ai',
+  'api.fireworks.ai',
+  'fireworks.ai',
+  'api.deepinfra.com',
+  'deepinfra.com',
+  'api.novita.ai',
+  'novita.ai',
+  'api.hyperbolic.xyz',
+  'app.hyperbolic.xyz',
+  'api.studio.nebius.com',
+  'studio.nebius.com',
+  'api.cloudflare.com',
+  'developers.cloudflare.com',
+  'api.regolo.ai',
+  'regolo.ai',
+  'api.siliconflow.com',
+  'cloud.siliconflow.com',
+  'api.siliconflow.cn',
+  'cloud.siliconflow.cn',
+  'api-inference.modelscope.cn',
+  'modelscope.cn',
+  'dashscope-intl.aliyuncs.com',
+  'alibabacloud.com',
+  'open.bigmodel.cn',
+  'api.z.ai',
+  'z.ai',
+  'ark.cn-beijing.volces.com',
+  'volcengine.com',
+  'api.deepseek.com',
+  'platform.deepseek.com',
+  'api.moonshot.ai',
+  'platform.moonshot.ai',
+  'api.stepfun.com',
+  'platform.stepfun.com',
+  'api.minimaxi.com',
+  'minimaxi.com',
+  'qianfan.baidubce.com',
+  'cloud.baidu.com',
+  'api.hunyuan.cloud.tencent.com',
+  'cloud.tencent.com',
+  'mkp-api.fptcloud.com',
+  'marketplace.fptcloud.com',
+  'llm.api.cloud.yandex.net',
+  'yandex.cloud',
+  'developers.sber.ru',
+  'gigachat.devices.sberbank.ru',
+  'api.vsegpt.ru',
+  'vsegpt.ru',
+  'api.proxyapi.ru',
+  'proxyapi.ru',
+  'api.aitunnel.ru',
+  'aitunnel.ru',
+  'pollinations.ai',
+  'enter.pollinations.ai',
+  'llm.chutes.ai',
+  'chutes.ai',
+];
+
+const REPUTABLE_COMMUNITY_HOSTS = [
+  'news.ycombinator.com',
+  'reddit.com',
+  'linux.do',
+  'v2ex.com',
+  'habr.com',
+  'vc.ru',
+  'gitee.com',
+  'zhihu.com',
+  'juejin.cn',
+  'csdn.net',
+];
+
+function isSuspiciousOrScamHit(title: string, url: string, snippet: string): boolean {
+  const hay = `${title}\n${snippet}\n${url}`.toLowerCase();
+  let hostname = '';
+  try {
+    hostname = new URL(url).hostname.toLowerCase();
+  } catch {
+    return true;
+  }
+
+  const blockedDomains =
+    /(?:^|\.)(?:bit\.ly|tinyurl\.com|t\.co|cutt\.ly|is\.gd|rb\.gy|shorturl\.at|ow\.ly|adf\.ly|linkvertise\.com|loot-link\.com|work\.ink|pastebin\.com|paste\.ee|rentry\.co|ghostbin\.|controlc\.com|couponfollow\.com|retailmenot\.com|groupon\.com|dealsplus\.com|simplycodes\.com|wert\.codes|apinex\.bond|notrack\.ai|vectorengine\.ai|voidai\.app|electronhub\.ai|megallm\.io|dahl\.global)$/i;
+  if (blockedDomains.test(hostname)) return true;
+
+  if (/\.(?:bond|click|loan|win|gq|tk|cf|ml|buzz|work|xyz)$/i.test(hostname) && !hostname.endsWith('hyperbolic.xyz')) {
+    return true;
+  }
+
+  const scamPatterns = [
+    /\b(?:cracked|keygen|key\s*generator|api\s*key\s*generator|leaked\s*(?:openai|api)?\s*keys?|stolen\s*keys?|shared\s*(?:sk-|api)\s*keys?|unlimited\s*free\s*gpt-?4|hacked\s*api|bypass\s*payment|carding|bin\s*method|cc\s*checker|mod\s*apk|apk\s*mod|warez|nullled|nulled)\b/i,
+    /\b(?:airdrop|connect\s*wallet|claim\s*tokens|seed\s*phrase|wallet\s*drainer|forex\s*signal|casino|betting|slot\s*machine|viagra|cialis|porn|onlyfans)\b/i,
+    /\b(?:wifi\s+voucher|alibaba\.com\/question\/wifi|roblox|robux|vbucks|v-bucks|free\s*nitro\s*generator|steam\s*key\s*generator|gift\s*card\s*generator)\b/i,
+    /sk-(?:proj-)?[a-zA-Z0-9]{20,}/,
+    /(?:破解|盗版|白嫖账号|卖号|发卡网|卡密|黑号|接码|跑分|菠菜)/,
+    /(?:взлом|кряк|слив\s*ключ|бесплатн\w*\s*аккаунт\w*\s*chatgpt\s*плюс|купить\s*аккаунт|пробив|казино)/i,
+  ];
+  return scamPatterns.some((re) => re.test(hay));
+}
+
+function classifySourceTrust(
+  url: string,
+  detectedBaseUrls: string[],
+  stars?: number
+): { trustLevel: 'verified-official' | 'trusted-community' | 'review-carefully'; trustNote: string } {
+  let hostname = '';
+  try {
+    hostname = new URL(url).hostname.toLowerCase().replace(/^www\./, '');
+  } catch {
+    return { trustLevel: 'review-carefully', trustNote: 'Verify URL before entering any personal info.' };
+  }
+
+  const allUrlsToCheck = [hostname];
+  for (const b of detectedBaseUrls) {
+    try {
+      allUrlsToCheck.push(new URL(b).hostname.toLowerCase().replace(/^www\./, ''));
+    } catch {
+      // ignore
+    }
+  }
+
+  const matchesOfficial = allUrlsToCheck.some((h) =>
+    OFFICIAL_TRUSTED_HOSTS.some((off) => h === off || h.endsWith(`.${off}`))
+  );
+
+  if (matchesOfficial && hostname !== 'github.com') {
+    return {
+      trustLevel: 'verified-official',
+      trustNote: 'Official provider domain or official documentation.',
+    };
+  }
+
+  if (hostname === 'github.com' || hostname === 'gitee.com') {
+    if ((stars || 0) >= 25 || detectedBaseUrls.some((b) => OFFICIAL_TRUSTED_HOSTS.some((off) => b.includes(off)))) {
+      return {
+        trustLevel: 'trusted-community',
+        trustNote: stars
+          ? `Open-source directory (${stars.toLocaleString()} stars) with official endpoints.`
+          : 'Open-source community repository.',
+      };
+    }
+    return {
+      trustLevel: 'review-carefully',
+      trustNote: 'Community GitHub repo — inspect README & test endpoint before use.',
+    };
+  }
+
+  if (REPUTABLE_COMMUNITY_HOSTS.some((c) => hostname === c || hostname.endsWith(`.${c}`))) {
+    return {
+      trustLevel: 'trusted-community',
+      trustNote: `Developer community (${hostname}) — verify endpoint & never share personal keys.`,
+    };
+  }
+
+  if (matchesOfficial) {
+    return {
+      trustLevel: 'verified-official',
+      trustNote: 'References verified official API host.',
+    };
+  }
+
+  return {
+    trustLevel: 'review-carefully',
+    trustNote: 'Third-party community post — run Live Test & only use dedicated trial keys.',
+  };
 }
 
 const PROMO_NOISE_TOKENS = new Set([
@@ -1165,7 +1369,7 @@ function extractPromoSignalsFromText(text: string): {
   };
 }
 
-export async function standaloneDiscoverApis(rawQueryInput: string) {
+export async function standaloneDiscoverApis(rawQueryInput: string, scope = 'all') {
   const rawQuery = rawQueryInput.trim().slice(0, 220);
   const query = rawQuery || 'free trial LLM API OpenAI compatible base URL 2026';
 
@@ -1181,15 +1385,26 @@ export async function standaloneDiscoverApis(rawQueryInput: string) {
     .slice(0, 2)
     .join(' ');
 
-  const isChinaOrAsia = /chin|asia|vietnam|siliconflow|qwen|deepseek|modelscope|fpt|glm/i.test(query);
+  const isChinaOrAsia =
+    scope === 'china' ||
+    /chin|asia|vietnam|siliconflow|qwen|deepseek|modelscope|fpt|glm|中文|免费/i.test(query);
+  const isRussiaOrCis =
+    scope === 'russia' ||
+    /russia|yandex|gigachat|vsegpt|proxyapi|habr|росси|нейросеть|бесплатн/i.test(query);
   const isImageQuery = /image|flux|gen|picture|photo|draw/i.test(query);
-  const isRoleplayQuery = /roleplay|uncensored|sillytavern|notrack|no-log/i.test(query);
+  const isDiscordScope = scope === 'discord' || /discord/i.test(query);
+  const isTelegramScope = scope === 'telegram' || /telegram|t\.me/i.test(query);
+  const isRedditScope = scope === 'reddit' || /reddit|localllama|sillytavern/i.test(query);
 
   type DiscoveredItem = {
     title: string;
     url: string;
     snippet: string;
     source: string;
+    platform: 'X' | 'Telegram' | 'Discord' | 'Reddit' | 'GitHub' | 'Web';
+    language: 'ZH' | 'RU' | 'VI' | 'EN';
+    trustLevel: 'verified-official' | 'trusted-community' | 'review-carefully';
+    trustNote: string;
     detectedBaseUrls: string[];
     stars?: number;
     updatedAt?: string;
@@ -1197,33 +1412,55 @@ export async function standaloneDiscoverApis(rawQueryInput: string) {
   const items: DiscoveredItem[] = [];
   const seenUrls = new Set<string>();
 
-  const ddgPromise = (async () => {
-    const hits = await searchDdgHitsClient(`${topicKeywords ? `${topicKeywords} ` : ''}free LLM API base_url`, 6);
+  const pushDiscoveredItem = (candidate: {
+    title: string;
+    url: string;
+    snippet: string;
+    source: string;
+    detectedBaseUrls?: string[];
+    stars?: number;
+    updatedAt?: string;
+  }) => {
+    if (!candidate.url || seenUrls.has(candidate.url)) return;
+    if (isSuspiciousOrScamHit(candidate.title, candidate.url, candidate.snippet)) return;
+    seenUrls.add(candidate.url);
+    const combined = `${candidate.title}\n${candidate.snippet}`;
+    const detectedBaseUrls =
+      candidate.detectedBaseUrls && candidate.detectedBaseUrls.length > 0
+        ? candidate.detectedBaseUrls
+        : extractCandidateBaseUrlsFromText(combined);
+    const trust = classifySourceTrust(candidate.url, detectedBaseUrls, candidate.stars);
+    items.push({
+      title: candidate.title,
+      url: candidate.url,
+      snippet: candidate.snippet,
+      source: candidate.source,
+      platform: detectPlatformTag(candidate.url),
+      language: detectLanguageTag(combined),
+      trustLevel: trust.trustLevel,
+      trustNote: trust.trustNote,
+      detectedBaseUrls,
+      stars: candidate.stars,
+      updatedAt: candidate.updatedAt,
+    });
+  };
+
+  const runDdg = async (ddgQuery: string, maxItems: number) => {
+    const hits = await searchDdgHitsClient(ddgQuery, maxItems);
     for (const h of hits) {
-      if (!seenUrls.has(h.url)) {
-        seenUrls.add(h.url);
-        items.push({
-          title: h.title,
-          url: h.url,
-          snippet: h.snippet,
-          source: h.source,
-          detectedBaseUrls: extractCandidateBaseUrlsFromText(`${h.title} ${h.snippet}`),
-        });
-      }
+      pushDiscoveredItem({ title: h.title, url: h.url, snippet: h.snippet, source: h.source });
     }
-  })();
+  };
 
   const hnQuery = isChinaOrAsia
     ? 'free Chinese LLM API'
     : isImageQuery
     ? 'free image generation API'
-    : isRoleplayQuery
-    ? 'free LLM router proxy'
-    : `${topicKeywords ? `${topicKeywords.split(' ')[0]} ` : ''}free LLM API`;
+    : 'free LLM API';
 
-  const hnPromise = (async () => {
+  const runHn = async () => {
     try {
-      const hnUrl = `https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(hnQuery)}&tags=story&hitsPerPage=6`;
+      const hnUrl = `https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(hnQuery)}&tags=story&hitsPerPage=5`;
       const hnRes = await nativeRequestToResponse({ url: hnUrl, method: 'GET', timeoutMs: 7000 });
       if (!hnRes.ok) return;
       const hnJson = (await hnRes.json()) as {
@@ -1236,8 +1473,7 @@ export async function standaloneDiscoverApis(rawQueryInput: string) {
             : hit.objectID
             ? `https://news.ycombinator.com/item?id=${hit.objectID}`
             : '';
-        if (!targetUrl || seenUrls.has(targetUrl)) continue;
-        seenUrls.add(targetUrl);
+        if (!targetUrl) continue;
         let source = 'news.ycombinator.com';
         try {
           source = new URL(targetUrl).hostname;
@@ -1245,7 +1481,7 @@ export async function standaloneDiscoverApis(rawQueryInput: string) {
           // ignore
         }
         const snippet = (hit.story_text || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 240);
-        items.push({
+        pushDiscoveredItem({
           title: hit.title || 'Community Discussion',
           url: targetUrl,
           snippet: snippet || 'Shared on Hacker News developer community.',
@@ -1256,7 +1492,41 @@ export async function standaloneDiscoverApis(rawQueryInput: string) {
     } catch {
       // ignore
     }
-  })();
+  };
+
+  const runReddit = async (redditQuery: string, take: number) => {
+    try {
+      const rUrl = `https://www.reddit.com/search.json?q=${encodeURIComponent(redditQuery)}&sort=relevance&t=year&limit=${take}`;
+      const rRes = await nativeRequestToResponse({
+        url: rUrl,
+        method: 'GET',
+        headers: { 'User-Agent': BROWSER_USER_AGENT },
+        timeoutMs: 6500,
+      });
+      if (!rRes.ok) return;
+      const rJson = (await rRes.json()) as {
+        data?: {
+          children?: Array<{
+            data?: { title?: string; selftext?: string; permalink?: string; subreddit_name_prefixed?: string };
+          }>;
+        };
+      };
+      for (const child of rJson?.data?.children || []) {
+        const d = child.data;
+        if (!d?.title || !d.permalink) continue;
+        const fullUrl = `https://www.reddit.com${d.permalink}`;
+        pushDiscoveredItem({
+          title: d.title,
+          url: fullUrl,
+          snippet: `${d.subreddit_name_prefixed || 'Reddit'} — ${(d.selftext || '').replace(/\s+/g, ' ').slice(0, 250)}`,
+          source: 'reddit.com',
+          detectedBaseUrls: extractCandidateBaseUrlsFromText(`${d.title}\n${d.selftext || ''}`),
+        });
+      }
+    } catch {
+      // ignore
+    }
+  };
 
   const searchGitHub = async (ghQ: string, sort: 'stars' | 'updated', take: number) => {
     try {
@@ -1264,7 +1534,7 @@ export async function standaloneDiscoverApis(rawQueryInput: string) {
       ghUrl.searchParams.set('q', ghQ);
       ghUrl.searchParams.set('sort', sort);
       ghUrl.searchParams.set('order', 'desc');
-      ghUrl.searchParams.set('per_page', String(take + 2));
+      ghUrl.searchParams.set('per_page', String(take + 3));
 
       const ghRes = await nativeRequestToResponse({
         url: ghUrl.toString(),
@@ -1287,7 +1557,7 @@ export async function standaloneDiscoverApis(rawQueryInput: string) {
       for (const repo of ghJson.items || []) {
         if (added >= take) break;
         if (!repo.html_url || seenUrls.has(repo.html_url)) continue;
-        seenUrls.add(repo.html_url);
+        if (isSuspiciousOrScamHit(repo.full_name || '', repo.html_url, repo.description || '')) continue;
         added += 1;
 
         let readmeBaseUrls: string[] = [];
@@ -1307,7 +1577,7 @@ export async function standaloneDiscoverApis(rawQueryInput: string) {
           }
         }
 
-        items.push({
+        pushDiscoveredItem({
           title: repo.full_name || 'GitHub Repository',
           url: repo.html_url,
           snippet: repo.description || 'Community-maintained API resource directory on GitHub.',
@@ -1322,23 +1592,58 @@ export async function standaloneDiscoverApis(rawQueryInput: string) {
     }
   };
 
-  const ghStarQuery = isChinaOrAsia
-    ? 'free llm api OR chinese api in:name,description'
-    : isImageQuery
-    ? 'free image generation api openai in:name,description'
-    : isRoleplayQuery
-    ? 'free llm router OR sillytavern api in:name,description'
-    : 'free llm api in:name,description';
-  const ghFreshQuery = topicKeywords
-    ? `${topicKeywords.split(' ')[0]} free api base_url in:readme`
-    : 'free llm api base_url in:readme';
+  const tasks: Array<Promise<void>> = [];
+  if (scope === 'china' || (scope === 'all' && isChinaOrAsia)) {
+    tasks.push(runDdg(`${topicKeywords ? `${topicKeywords} ` : ''}免费 LLM API 额度 SiliconFlow ModelScope BigModel base_url`, 6));
+    tasks.push(runDdg('linux.do v2ex 免费 API 额度 DeepSeek Qwen SiliconFlow', 4));
+  } else if (scope === 'russia' || (scope === 'all' && isRussiaOrCis)) {
+    tasks.push(runDdg('habr vc.ru бесплатный API нейросеть YandexGPT GigaChat OpenRouter промокод', 5));
+    tasks.push(runDdg(`бесплатный LLM API токен OpenAI compatible ${topicKeywords || 'YandexGPT VseGPT'}`, 5));
+  } else if (scope === 'discord' || isDiscordScope) {
+    tasks.push(runDdg('discord free LLM API trial credits OpenRouter Groq NVIDIA', 5));
+    tasks.push(runReddit('discord (free LLM API OR trial credits OR OpenRouter OR base_url)', 6));
+    tasks.push(searchGitHub('discord free llm api in:name,description', 'stars', 4));
+  } else if (scope === 'telegram' || isTelegramScope) {
+    tasks.push(runDdg('t.me OR telegram free LLM API trial OR бесплатный API OR 免费额度', 6));
+    tasks.push(runReddit('telegram (free LLM API OR trial OR SiliconFlow OR YandexGPT)', 5));
+    tasks.push(searchGitHub('telegram free llm api in:name,description', 'stars', 4));
+  } else if (scope === 'all') {
+    tasks.push(runDdg(`${topicKeywords ? `${topicKeywords} ` : ''}free LLM API official trial base_url`, 5));
+    tasks.push(runDdg('t.me habr linux.do free AI API trial credits OpenRouter SiliconFlow', 4));
+  } else {
+    tasks.push(runDdg(`${topicKeywords ? `${topicKeywords} ` : ''}free LLM API base_url`, 6));
+  }
 
-  await Promise.all([
-    ddgPromise,
-    hnPromise,
-    searchGitHub(ghStarQuery, 'stars', 5),
-    searchGitHub(ghFreshQuery, 'updated', 4),
-  ]);
+  if (scope === 'reddit' || scope === 'all' || isRedditScope || scope === 'china' || scope === 'russia') {
+    const rQ =
+      scope === 'russia'
+        ? '(YandexGPT OR GigaChat OR VseGPT OR Russian) (free API OR OpenAI compatible)'
+        : scope === 'china'
+        ? '(SiliconFlow OR ModelScope OR BigModel OR Volcengine) (free API OR trial)'
+        : `${topicKeywords ? `${topicKeywords} ` : ''}(free API OR trial credits OR base_url) (LLM OR OpenRouter OR DeepSeek OR Groq)`;
+    tasks.push(runReddit(rQ, 6));
+  }
+  if (scope === 'all' || scope === 'global') {
+    tasks.push(runHn());
+  }
+  if (scope === 'github' || scope === 'all' || scope === 'china' || scope === 'russia') {
+    const ghStarQuery = isChinaOrAsia
+      ? 'free llm api OR chinese llm api OR siliconflow in:name,description'
+      : isRussiaOrCis
+      ? 'yandexgpt OR gigachat OR vsegpt OR russian llm api in:name,description'
+      : isImageQuery
+      ? 'free image generation api openai in:name,description'
+      : 'free llm api in:name,description';
+    const ghFreshQuery = isRussiaOrCis
+      ? 'yandexgpt OR gigachat openai base_url in:readme'
+      : topicKeywords
+      ? `${topicKeywords.split(' ')[0]} free api base_url in:readme`
+      : 'free llm api base_url in:readme';
+    tasks.push(searchGitHub(ghStarQuery, 'stars', 5));
+    tasks.push(searchGitHub(ghFreshQuery, 'updated', 4));
+  }
+
+  await Promise.all(tasks);
 
   if (isStandaloneNative()) {
     const webToInspect = items
@@ -1347,11 +1652,18 @@ export async function standaloneDiscoverApis(rawQueryInput: string) {
     await Promise.all(
       webToInspect.map(async (item) => {
         try {
-          const pageRes = await nativeRequestToResponse({ url: item.url, method: 'GET', timeoutMs: 6000 });
+          const readTarget = normalizeSocialReadUrl(item.url);
+          const pageRes = await nativeRequestToResponse({ url: readTarget, method: 'GET', timeoutMs: 6000 });
           if (!pageRes.ok) return;
           const html = (await pageRes.text()).slice(0, 120000);
           const text = extractReadableHtmlTextDom(html).text || html;
-          item.detectedBaseUrls = extractCandidateBaseUrlsFromText(text);
+          const foundUrls = extractCandidateBaseUrlsFromText(text);
+          if (foundUrls.length > 0) {
+            item.detectedBaseUrls = foundUrls;
+            const trust = classifySourceTrust(item.url, foundUrls, item.stars);
+            item.trustLevel = trust.trustLevel;
+            item.trustNote = trust.trustNote;
+          }
         } catch {
           // ignore
         }
@@ -1359,13 +1671,19 @@ export async function standaloneDiscoverApis(rawQueryInput: string) {
     );
   }
 
+  const trustWeight = { 'verified-official': 3, 'trusted-community': 2, 'review-carefully': 1 };
   items.sort((a, b) => {
-    const diff = b.detectedBaseUrls.length - a.detectedBaseUrls.length;
-    if (diff !== 0) return diff;
+    const trustDiff = trustWeight[b.trustLevel] - trustWeight[a.trustLevel];
+    if (trustDiff !== 0 && (a.detectedBaseUrls.length === 0) === (b.detectedBaseUrls.length === 0)) {
+      return trustDiff;
+    }
+    const urlDiff = b.detectedBaseUrls.length - a.detectedBaseUrls.length;
+    if (urlDiff !== 0) return urlDiff;
+    if (trustDiff !== 0) return trustDiff;
     return (b.stars || 0) - (a.stars || 0);
   });
 
-  return { query, results: items.slice(0, 18) };
+  return { query, results: items.slice(0, 20) };
 }
 
 export async function standaloneTestEndpoint(params: {
@@ -1617,6 +1935,8 @@ export async function standaloneDiscoverPromos(params: {
     source: string;
     platform: 'X' | 'Telegram' | 'Discord' | 'Reddit' | 'GitHub' | 'Web';
     language: 'ZH' | 'RU' | 'VI' | 'EN';
+    trustLevel: 'verified-official' | 'trusted-community' | 'review-carefully';
+    trustNote: string;
     promoCodes: string[];
     detectedBaseUrls: string[];
     redeemUrls: string[];
@@ -1638,9 +1958,12 @@ export async function standaloneDiscoverPromos(params: {
     postedHint?: string;
   }) => {
     if (!candidate.url || seenUrls.has(candidate.url)) return;
+    if (isSuspiciousOrScamHit(candidate.title, candidate.url, candidate.snippet)) return;
     seenUrls.add(candidate.url);
     const combined = `${candidate.title}\n${candidate.snippet}`;
     const signals = extractPromoSignalsFromText(combined);
+    const detectedBaseUrls = extractCandidateBaseUrlsFromText(combined);
+    const trust = classifySourceTrust(candidate.url, detectedBaseUrls);
     items.push({
       id: `promo-${items.length}-${Date.now().toString(36)}`,
       title: candidate.title,
@@ -1649,8 +1972,10 @@ export async function standaloneDiscoverPromos(params: {
       source: candidate.source,
       platform: detectPlatformTag(candidate.url),
       language: detectLanguageTag(combined),
+      trustLevel: trust.trustLevel,
+      trustNote: trust.trustNote,
       promoCodes: signals.promoCodes,
-      detectedBaseUrls: extractCandidateBaseUrlsFromText(combined),
+      detectedBaseUrls,
       redeemUrls: signals.redeemUrls,
       freshnessStatus: signals.freshnessStatus,
       statusReason: signals.statusReason,
@@ -1672,13 +1997,13 @@ export async function standaloneDiscoverPromos(params: {
     else addQ(`site:t.me promo OR voucher OR free API ${rawQuery || 'AI LLM OpenRouter'}`, 5);
   }
   if (scope === 'discord' || scope === 'all') {
-    addQ(`discord free API promo code OR voucher ${rawQuery || 'LLM OR OpenRouter'}`, 5);
+    addQ(`(site:discord.com OR discord.gg) free API promo code OR trial credits ${rawQuery || 'LLM OR OpenRouter'}`, 5);
   }
   if (lang === 'zh' || (lang === 'all' && scope === 'all')) {
-    addQ(`${rawQuery || 'OpenRouter SiliconFlow DeepSeek'} 优惠码 兑换码 免费额度`, 5);
+    addQ(`(site:linux.do OR site:v2ex.com OR SiliconFlow OR ModelScope) ${rawQuery || 'DeepSeek'} 优惠码 兑换码 免费额度`, 5);
   }
   if (lang === 'ru' || (lang === 'all' && scope === 'all')) {
-    addQ(`промокод ${rawQuery || 'OpenRouter DeepSeek API'} бесплатный`, 5);
+    addQ(`(site:habr.com OR site:vc.ru OR YandexGPT) промокод ${rawQuery || 'OpenRouter DeepSeek API'} бесплатный`, 5);
   }
   if (scope === 'reddit' || scope === 'all') {
     addQ(`site:reddit.com ${rawQuery || 'OpenRouter LLM API'} promo code OR free credits OR voucher`, 5);
@@ -1775,7 +2100,10 @@ export async function standaloneDiscoverPromos(params: {
               }
               const updated = repo.updated_at ? repo.updated_at.slice(0, 10) : undefined;
               const combined = `${repo.full_name || ''}\n${repo.description || ''}\n${readmeText}`;
+              if (isSuspiciousOrScamHit(repo.full_name || '', repo.html_url, combined)) continue;
               const sig = extractPromoSignalsFromText(combined);
+              const detectedBaseUrls = extractCandidateBaseUrlsFromText(combined);
+              const trust = classifySourceTrust(repo.html_url, detectedBaseUrls);
               if (!seenUrls.has(repo.html_url)) {
                 seenUrls.add(repo.html_url);
                 items.push({
@@ -1786,8 +2114,10 @@ export async function standaloneDiscoverPromos(params: {
                   source: 'github.com',
                   platform: 'GitHub',
                   language: detectLanguageTag(combined),
+                  trustLevel: trust.trustLevel,
+                  trustNote: trust.trustNote,
                   promoCodes: sig.promoCodes,
-                  detectedBaseUrls: extractCandidateBaseUrlsFromText(combined),
+                  detectedBaseUrls,
                   redeemUrls: sig.redeemUrls,
                   freshnessStatus: sig.freshnessStatus,
                   statusReason: sig.statusReason,
@@ -2085,3 +2415,545 @@ export async function standaloneCheckPromo(params: {
     summary: summaryParts.join(' · '),
   };
 }
+
+function parseRssDomClient(xmlText: string, defaultSource: string, limit = 12) {
+  if (!xmlText || typeof DOMParser === 'undefined') return [];
+  try {
+    const doc = new DOMParser().parseFromString(xmlText, 'text/xml');
+    const nodes = Array.from(doc.querySelectorAll('item, entry')).slice(0, limit);
+    const out: Array<{
+      title: string;
+      link: string;
+      pubDate: string;
+      description: string;
+      imageUrl?: string;
+      source: string;
+    }> = [];
+    for (const el of nodes) {
+      const title = el.querySelector('title')?.textContent?.trim() || '';
+      const linkEl = el.querySelector('link');
+      const link = linkEl?.getAttribute('href') || linkEl?.textContent?.trim() || '';
+      const pubDate =
+        el.querySelector('pubDate, updated, published')?.textContent?.trim() || '';
+      const rawDesc =
+        el.querySelector('description, summary')?.textContent || '';
+      const cleanDesc = rawDesc.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 240);
+      const mediaEl = el.querySelector('enclosure, thumbnail, content');
+      const mediaUrl = mediaEl?.getAttribute('url') || undefined;
+      if (title && link) {
+        out.push({
+          title,
+          link,
+          pubDate,
+          description: cleanDesc,
+          imageUrl: mediaUrl && mediaUrl.startsWith('http') ? mediaUrl : undefined,
+          source: defaultSource,
+        });
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+export async function standaloneFetchEntertainment(params: {
+  category: EntertainmentCategory;
+  subfilter?: string;
+  query?: string;
+}): Promise<EntertainmentFeedPayload> {
+  const category = params.category;
+  const subfilter = (params.subfilter || 'all').trim();
+  const query = (params.query || '').trim();
+  const fetchedAt = Date.now();
+
+  const fetchIntel = async (q: string, tag: string) => {
+    const out: EntertainmentIntelItem[] = [];
+    const seenUrls = new Set<string>();
+    try {
+      const isPh = /philippines|opm/i.test(q);
+      const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(
+        q
+      )}&hl=en-${isPh ? 'PH' : 'US'}&gl=${isPh ? 'PH' : 'US'}&ceid=${isPh ? 'PH' : 'US'}:en`;
+      const rssRes = await nativeRequestToResponse({
+        url: rssUrl,
+        method: 'GET',
+        timeoutMs: 4000,
+      });
+      if (rssRes.ok) {
+        const xml = await rssRes.text();
+        const parsed = parseRssDomClient(xml, 'Google News', 7);
+        parsed.forEach((item, idx) => {
+          if (out.length >= 7 || seenUrls.has(item.link)) return;
+          seenUrls.add(item.link);
+          out.push({
+            id: `intel-gn-${tag}-${idx}-${fetchedAt}`,
+            title: item.title,
+            snippet: item.pubDate ? `${item.source} · ${item.pubDate.slice(0, 16)}` : item.source,
+            url: item.link,
+            source: item.source,
+            tag,
+          });
+        });
+      }
+    } catch {
+      // ignore
+    }
+    return out;
+  };
+
+  if (category === 'music') {
+    const tracks: EntertainmentMusicTrack[] = [];
+    try {
+      const kwRes = await nativeRequestToResponse({
+        url: 'https://kworb.net/spotify/country/ph_daily.html',
+        method: 'GET',
+        timeoutMs: 7000,
+      });
+      if (kwRes.ok && typeof DOMParser !== 'undefined') {
+        const html = await kwRes.text();
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const rows = Array.from(doc.querySelectorAll('table#spotifydaily tbody tr')).slice(0, 100);
+        rows.forEach((tr, idx) => {
+          const tds = tr.querySelectorAll('td');
+          if (tds.length < 3) return;
+          const rank = Number.parseInt(tds[0].textContent?.trim() || '', 10) || idx + 1;
+          const trend = tds[1].textContent?.trim() || '=';
+          const artistAndTitle = (tds[2].textContent || '').replace(/\s+/g, ' ').trim();
+          const trackHref = tds[2].querySelector('a[href*="/track/"]')?.getAttribute('href') || '';
+          const match = trackHref.match(/\/track\/([A-Za-z0-9]+)/);
+          const url = match
+            ? `https://open.spotify.com/track/${match[1]}`
+            : 'https://open.spotify.com/playlist/37i9dQZEVXbNBz9cRCSFkY';
+          const dashIdx = artistAndTitle.indexOf(' - ');
+          const artist = dashIdx > 0 ? artistAndTitle.slice(0, dashIdx).trim() : 'Chart Artist';
+          const title = dashIdx > 0 ? artistAndTitle.slice(dashIdx + 3).trim() : artistAndTitle;
+          if (title) {
+            tracks.push({
+              rank,
+              title,
+              artist,
+              daysOnChart: tds[3]?.textContent?.trim(),
+              peakRank: tds[4]?.textContent?.trim(),
+              streams: tds[6]?.textContent?.trim(),
+              trend,
+              url,
+              source: 'Spotify PH Daily (Kworb)',
+            });
+          }
+        });
+      }
+    } catch {
+      // fallback below
+    }
+    if (tracks.length === 0) {
+      try {
+        const apRes = await nativeRequestToResponse({
+          url: 'https://rss.marketingtools.apple.com/api/v2/ph/music/most-played/100/songs.json',
+          method: 'GET',
+          timeoutMs: 7000,
+        });
+        if (apRes.ok) {
+          const json = (await apRes.json()) as {
+            feed?: { results?: Array<{ name?: string; artistName?: string; url?: string }> };
+          };
+          (json.feed?.results || []).slice(0, 100).forEach((r, idx) => {
+            if (!r.name) return;
+            tracks.push({
+              rank: idx + 1,
+              title: r.name,
+              artist: r.artistName || 'Artist',
+              url: r.url || 'https://music.apple.com/ph/charts',
+              source: 'Apple Music PH Top 100',
+            });
+          });
+        }
+      } catch {
+        // ignore
+      }
+    }
+    const intel = await fetchIntel(
+      query ? `${query} Philippines Spotify music OPM` : 'Spotify Philippines Top 50 OPM viral songs news 2026',
+      'Music Intel'
+    );
+    const filtered = query
+      ? tracks.filter((t) => `${t.title} ${t.artist}`.toLowerCase().includes(query.toLowerCase()))
+      : tracks;
+    return {
+      category: 'music',
+      fetchedAt,
+      regionNote: 'Philippines Daily Top 100 Chart · Streams & Peak Stats',
+      music: filtered.slice(0, 100),
+      intel,
+    };
+  }
+
+  if (category === 'movies') {
+    const movies: EntertainmentMovieItem[] = [];
+    const seen = new Set<string>();
+    const pushMovie = (m: EntertainmentMovieItem) => {
+      const k = m.title.toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (!k || seen.has(k)) return;
+      seen.add(k);
+      movies.push(m);
+    };
+    const [wtsXml, dvdHtml, itunesJson, intel] = await Promise.all([
+      nativeRequestToResponse({ url: 'https://www.whentostream.com/feed/', method: 'GET', timeoutMs: 6500 })
+        .then((r) => (r.ok ? r.text() : ''))
+        .catch(() => ''),
+      nativeRequestToResponse({ url: 'https://www.dvdsreleasedates.com/', method: 'GET', timeoutMs: 6500 })
+        .then((r) => (r.ok ? r.text() : ''))
+        .catch(() => ''),
+      nativeRequestToResponse({ url: 'https://itunes.apple.com/us/rss/topmovies/limit=20/json', method: 'GET', timeoutMs: 6000 })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+      fetchIntel(
+        query ? `${query} movie digital HD blu-ray release date` : 'movies digital HD blu-ray release this week upcoming 2026',
+        'Movie Release & Rumors'
+      ),
+    ]);
+
+    parseRssDomClient(wtsXml, 'WhenToStream', 16).forEach((item, idx) => {
+      const lower = `${item.title} ${item.description}`.toLowerCase();
+      const isClean = /digital|vod|streaming|netflix|prime|hulu|max|apple tv|blu-ray|4k/.test(lower);
+      const isUpcoming = /announced|sets.*date|coming soon|slate|trailer/.test(lower);
+      pushMovie({
+        id: `wts-${idx}`,
+        title: item.title,
+        releaseDate: item.pubDate ? item.pubDate.slice(0, 16) : 'This Week',
+        releaseStatus: isUpcoming ? 'upcoming' : isClean ? 'clean-hd' : 'released-today',
+        copyQuality: isClean ? 'Clean Digital HD / Streaming / 4K' : isUpcoming ? 'Upcoming (Wait for Digital)' : 'Check Theatrical vs VOD',
+        summary: item.description || 'Tracked streaming & VOD release update.',
+        imageUrl: item.imageUrl,
+        url: item.link,
+        source: 'WhenToStream',
+      });
+    });
+
+    if (dvdHtml && typeof DOMParser !== 'undefined') {
+      try {
+        const doc = new DOMParser().parseFromString(dvdHtml, 'text/html');
+        let curDate = 'This Month';
+        let upcoming = false;
+        for (const tr of Array.from(doc.querySelectorAll('table tr'))) {
+          const rd = tr.querySelector('td.reldate');
+          if (rd) {
+            curDate = (rd.textContent || '').replace(/\s+/g, ' ').trim();
+            upcoming = !rd.classList.contains('past');
+            continue;
+          }
+          for (const cell of Array.from(tr.querySelectorAll('td.dvdcell'))) {
+            if (movies.length >= 45) break;
+            const link = Array.from(cell.querySelectorAll('a[href^="/movies/"]')).find((a) => Boolean(a.textContent?.trim()));
+            const title = link?.textContent?.trim() || '';
+            const href = link?.getAttribute('href') || '';
+            if (!title || !href) continue;
+            const cellTxt = cell.textContent || '';
+            const img = cell.querySelector('img')?.getAttribute('src') || '';
+            pushMovie({
+              id: `dvd-${movies.length}`,
+              title,
+              releaseDate: curDate.replace(/\([^)]*\)/g, '').trim(),
+              releaseStatus: upcoming ? 'upcoming' : 'clean-hd',
+              copyQuality: `${/\b4K\b/i.test(cellTxt) ? '4K UHD + ' : ''}${/Blu-ray/i.test(cellTxt) ? 'Blu-ray + Digital HD' : 'DVD / Digital HD'}`,
+              summary: `Official home-video & digital copy schedule (${curDate}).`,
+              imageUrl: img.startsWith('/') ? `https://www.dvdsreleasedates.com${img}` : img || undefined,
+              url: `https://www.dvdsreleasedates.com${href}`,
+              source: 'DVD / Blu-ray Release Dates',
+            });
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    if (itunesJson && typeof itunesJson === 'object') {
+      const entries = (itunesJson as { feed?: { entry?: Array<Record<string, unknown>> } }).feed?.entry || [];
+      entries.slice(0, 15).forEach((entry, idx) => {
+        const title = (entry['im:name'] as { label?: string } | undefined)?.label || '';
+        const rel = (entry['im:releaseDate'] as { attributes?: { label?: string } } | undefined)?.attributes?.label;
+        const summary = (entry.summary as { label?: string } | undefined)?.label;
+        const imgs = entry['im:image'] as Array<{ label?: string }> | undefined;
+        const idObj = entry.id as { label?: string } | undefined;
+        if (!title) return;
+        pushMovie({
+          id: `itunes-${idx}`,
+          title,
+          releaseDate: rel || 'Available Now',
+          releaseStatus: 'clean-hd',
+          copyQuality: 'Clean Digital 4K / HD (Storefront)',
+          summary: (summary || 'Available now in clean Digital HD on Apple TV.').slice(0, 220),
+          imageUrl: imgs?.[imgs.length - 1]?.label,
+          url: idObj?.label || 'https://tv.apple.com/',
+          source: 'Apple TV / Digital Store',
+        });
+      });
+    }
+
+    const filtered = query
+      ? movies.filter((m) => `${m.title} ${m.summary} ${m.copyQuality}`.toLowerCase().includes(query.toLowerCase()))
+      : movies;
+    return {
+      category: 'movies',
+      fetchedAt,
+      regionNote: 'Clean HD / 4K Blu-ray Digital Verification & Upcoming Movie Tracker',
+      movies: filtered.slice(0, 40),
+      intel,
+    };
+  }
+
+  if (category === 'series') {
+    const seriesList: EntertainmentSeriesItem[] = [];
+    const seen = new Set<string>();
+    const fetchMaze = async (url: string, region: EntertainmentSeriesItem['region']) => {
+      try {
+        const r = await nativeRequestToResponse({ url, method: 'GET', timeoutMs: 6500 });
+        if (!r.ok) return;
+        const rows = (await r.json()) as Array<{
+          id?: number;
+          name?: string;
+          season?: number;
+          number?: number;
+          airstamp?: string;
+          airdate?: string;
+          url?: string;
+          show?: { name?: string; url?: string; image?: { medium?: string }; network?: { name?: string } | null; webChannel?: { name?: string } | null };
+          _embedded?: { show?: { name?: string; url?: string; image?: { medium?: string }; network?: { name?: string } | null; webChannel?: { name?: string } | null } };
+        }>;
+        let added = 0;
+        for (const ep of rows) {
+          if (added >= 24) break;
+          const show = ep.show || ep._embedded?.show;
+          if (!show?.name) continue;
+          const code = `S${String(ep.season ?? 1).padStart(2, '0')}E${String(ep.number ?? 1).padStart(2, '0')}`;
+          const k = `${show.name.toLowerCase()}-${code}`;
+          if (seen.has(k)) continue;
+          seen.add(k);
+          added += 1;
+          seriesList.push({
+            id: `tv-${region}-${ep.id || k}`,
+            title: show.name,
+            region,
+            episodeCode: code,
+            episodeTitle: ep.name || 'New Episode',
+            network: show.webChannel?.name || show.network?.name || 'TV / Streaming',
+            airDateIso: ep.airstamp || ep.airdate,
+            statusLabel: ep.airstamp ? 'Live Episode Countdown' : 'Airing Today',
+            imageUrl: show.image?.medium,
+            url: show.url || ep.url || 'https://www.tvmaze.com/',
+            source: 'TVmaze Schedule',
+          });
+        }
+      } catch {
+        // ignore
+      }
+    };
+    const [, , , , intel] = await Promise.all([
+      fetchMaze('https://api.tvmaze.com/schedule?country=KR', 'KR'),
+      fetchMaze('https://api.tvmaze.com/schedule?country=JP', 'JP'),
+      fetchMaze('https://api.tvmaze.com/schedule?country=US', 'US'),
+      fetchMaze('https://api.tvmaze.com/schedule/web', 'Global'),
+      fetchIntel(query ? `${query} Kdrama Jdrama TV series episode rumors` : 'upcoming Korean drama Japanese drama US TV series rumors 2026', 'Series & Drama Intel'),
+    ]);
+    const filtered = seriesList.filter((s) => {
+      if (subfilter !== 'all' && s.region.toLowerCase() !== subfilter.toLowerCase()) {
+        if (!(subfilter === 'asian' && (s.region === 'KR' || s.region === 'JP' || s.region === 'CN'))) return false;
+      }
+      if (query) return `${s.title} ${s.episodeTitle} ${s.network}`.toLowerCase().includes(query.toLowerCase());
+      return true;
+    });
+    return {
+      category: 'series',
+      fetchedAt,
+      regionNote: 'Korean, Japanese, American & Global Series with Live Episode Countdowns',
+      series: filtered.slice(0, 96),
+      intel,
+    };
+  }
+
+  if (category === 'anime') {
+    const animeItems: EntertainmentAnimeItem[] = [];
+    const gqlQuery = `
+      query ($search: String) {
+        airing: Page(page: 1, perPage: 20) {
+          media(type: ANIME, status: RELEASING, sort: POPULARITY_DESC, isAdult: false, search: $search) {
+            id title { romaji english native } episodes format genres siteUrl coverImage { large }
+            studios(isMain: true) { nodes { name } }
+            nextAiringEpisode { episode airingAt }
+            externalLinks { site url type }
+          }
+        }
+        upcoming: Page(page: 1, perPage: 16) {
+          media(type: ANIME, status: NOT_YET_RELEASED, sort: POPULARITY_DESC, isAdult: false, search: $search) {
+            id title { romaji english native } episodes format genres siteUrl coverImage { large }
+            studios(isMain: true) { nodes { name } }
+            externalLinks { site url type }
+          }
+        }
+      }
+    `;
+    const [aniRes, intel] = await Promise.all([
+      nativeRequestToResponse({
+        url: 'https://graphql.anilist.co',
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ query: gqlQuery, variables: query ? { search: query } : {} }),
+        timeoutMs: 7000,
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+      fetchIntel(query ? `${query} anime release episode leaks rumors` : 'ongoing upcoming anime new season leaks rumors 2026', 'Anime News & Rumors'),
+    ]);
+    if (aniRes && typeof aniRes === 'object') {
+      type RawAni = {
+        id: number;
+        title?: { romaji?: string; english?: string; native?: string };
+        episodes?: number | null;
+        format?: string;
+        genres?: string[];
+        siteUrl?: string;
+        coverImage?: { large?: string };
+        studios?: { nodes?: Array<{ name?: string }> };
+        nextAiringEpisode?: { episode?: number; airingAt?: number } | null;
+        externalLinks?: Array<{ site?: string; url?: string; type?: string }>;
+      };
+      const d = (aniRes as { data?: { airing?: { media?: RawAni[] }; upcoming?: { media?: RawAni[] } } }).data;
+      const mapM = (m: RawAni, status: 'airing' | 'upcoming'): EntertainmentAnimeItem => {
+        const seenLinks = new Set<string>();
+        const dedupedLinks: Array<{ label: string; url: string }> = [];
+        for (const l of m.externalLinks || []) {
+          if (!l.url || !l.site) continue;
+          if (!(l.type === 'STREAMING' || /crunchyroll|netflix|hulu|youtube|bilibili|official/i.test(l.site))) {
+            continue;
+          }
+          if (seenLinks.has(l.url)) continue;
+          seenLinks.add(l.url);
+          dedupedLinks.push({ label: l.site || 'Watch', url: l.url });
+          if (dedupedLinks.length >= 4) break;
+        }
+        return {
+          id: `ani-${m.id}`,
+          title: m.title?.english || m.title?.romaji || 'Anime',
+          nativeTitle: m.title?.native,
+          status,
+          nextEpisode: m.nextAiringEpisode?.episode,
+          totalEpisodes: m.episodes ?? null,
+          airingAtUnix: m.nextAiringEpisode?.airingAt,
+          format: m.format || 'TV',
+          genres: Array.isArray(m.genres) ? m.genres.slice(0, 4) : [],
+          studio: m.studios?.nodes?.[0]?.name,
+          imageUrl: m.coverImage?.large,
+          url: m.siteUrl || `https://anilist.co/anime/${m.id}`,
+          streamingLinks: dedupedLinks,
+        };
+      };
+      const seenAniIds = new Set<number>();
+      (d?.airing?.media || []).forEach((m) => {
+        if (!seenAniIds.has(m.id)) {
+          seenAniIds.add(m.id);
+          animeItems.push(mapM(m, 'airing'));
+        }
+      });
+      (d?.upcoming?.media || []).forEach((m) => {
+        if (!seenAniIds.has(m.id)) {
+          seenAniIds.add(m.id);
+          animeItems.push(mapM(m, 'upcoming'));
+        }
+      });
+    }
+    const filtered =
+      subfilter === 'airing'
+        ? animeItems.filter((a) => a.status === 'airing')
+        : subfilter === 'upcoming'
+        ? animeItems.filter((a) => a.status === 'upcoming')
+        : animeItems;
+    return {
+      category: 'anime',
+      fetchedAt,
+      regionNote: 'Live Ongoing & Upcoming Anime · Next Episode Countdowns & Watch Links',
+      anime: filtered,
+      intel,
+    };
+  }
+
+  // GAMES
+  const games: EntertainmentGameItem[] = [];
+  const seenG = new Set<string>();
+  const pushG = (g: EntertainmentGameItem) => {
+    const k = g.title.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 48);
+    if (!k || seenG.has(k)) return;
+    seenG.add(k);
+    games.push(g);
+  };
+  const classifyKind = (txt: string): EntertainmentGameItem['kind'] => {
+    const l = txt.toLowerCase();
+    if (/\brumor\b|\bleak\b|alleged|insider|datamine/.test(l)) return 'rumor';
+    if (/\bupdate\b|\bpatch\b|\bdlc\b|expansion|hotfix|firmware/.test(l)) return 'update-dlc';
+    return 'release';
+  };
+  const [nlXml, psXml, hhXml, gemXml, igXml, gpJson, intel] = await Promise.all([
+    nativeRequestToResponse({ url: 'https://www.nintendolife.com/feeds/latest', method: 'GET', timeoutMs: 6000 }).then((r) => (r.ok ? r.text() : '')).catch(() => ''),
+    nativeRequestToResponse({ url: 'https://www.pushsquare.com/feeds/latest', method: 'GET', timeoutMs: 6000 }).then((r) => (r.ok ? r.text() : '')).catch(() => ''),
+    nativeRequestToResponse({ url: 'https://steamdeckhq.com/feed/', method: 'GET', timeoutMs: 6000 }).then((r) => (r.ok ? r.text() : '')).catch(() => ''),
+    nativeRequestToResponse({ url: 'https://www.gematsu.com/feed', method: 'GET', timeoutMs: 6000 }).then((r) => (r.ok ? r.text() : '')).catch(() => ''),
+    nativeRequestToResponse({ url: 'https://insider-gaming.com/feed/', method: 'GET', timeoutMs: 6000 }).then((r) => (r.ok ? r.text() : '')).catch(() => ''),
+    nativeRequestToResponse({ url: 'https://www.gamerpower.com/api/giveaways', method: 'GET', timeoutMs: 6000 }).then((r) => (r.ok ? r.json() : [])).catch(() => []),
+    fetchIntel(query ? `${query} Switch 2 PS5 PC handheld DLC update rumor` : 'Switch 2 PS5 Steam Deck ROG Ally upcoming games DLC rumors 2026', 'Gaming Leaks & Updates'),
+  ]);
+
+  parseRssDomClient(nlXml, 'Nintendo Life', 10).forEach((i, idx) =>
+    pushG({ id: `nl-${idx}`, title: i.title, platform: 'Switch / Switch 2', kind: classifyKind(`${i.title} ${i.description}`), dateHint: i.pubDate.slice(0, 16) || 'Recent', summary: i.description, imageUrl: i.imageUrl, url: i.link, source: 'Nintendo Life' })
+  );
+  parseRssDomClient(psXml, 'Push Square', 10).forEach((i, idx) =>
+    pushG({ id: `ps-${idx}`, title: i.title, platform: 'PS5', kind: classifyKind(`${i.title} ${i.description}`), dateHint: i.pubDate.slice(0, 16) || 'Recent', summary: i.description, imageUrl: i.imageUrl, url: i.link, source: 'Push Square' })
+  );
+  parseRssDomClient(hhXml, 'SteamDeckHQ', 10).forEach((i, idx) =>
+    pushG({ id: `hh-${idx}`, title: i.title, platform: 'Handheld', kind: classifyKind(`${i.title} ${i.description}`), dateHint: i.pubDate.slice(0, 16) || 'Recent', summary: i.description, imageUrl: i.imageUrl, url: i.link, source: 'SteamDeckHQ' })
+  );
+  parseRssDomClient(igXml, 'Insider Gaming', 10).forEach((i, idx) =>
+    pushG({ id: `ig-${idx}`, title: i.title, platform: /switch 2|nintendo/i.test(i.title) ? 'Switch / Switch 2' : /ps5/i.test(i.title) ? 'PS5' : /handheld|steam deck|rog ally/i.test(i.title) ? 'Handheld' : 'Multi', kind: /update|patch|dlc/i.test(i.title) ? 'update-dlc' : 'rumor', dateHint: i.pubDate.slice(0, 16) || 'Recent', summary: i.description, imageUrl: i.imageUrl, url: i.link, source: 'Insider Gaming' })
+  );
+  parseRssDomClient(gemXml, 'Gematsu', 10).forEach((i, idx) =>
+    pushG({ id: `gem-${idx}`, title: i.title, platform: /switch/i.test(i.title) ? 'Switch / Switch 2' : /ps5/i.test(i.title) ? 'PS5' : /\bpc\b|steam/i.test(i.title) ? 'PC' : 'Multi', kind: classifyKind(`${i.title} ${i.description}`), dateHint: i.pubDate.slice(0, 16) || 'Recent', summary: i.description, imageUrl: i.imageUrl, url: i.link, source: 'Gematsu' })
+  );
+  if (Array.isArray(gpJson)) {
+    (gpJson as Array<{ id?: number; title?: string; worth?: string; platforms?: string; open_giveaway_url?: string; thumbnail?: string; description?: string; end_date?: string }>)
+      .slice(0, 8)
+      .forEach((gp, idx) => {
+        if (!gp.title || !gp.open_giveaway_url) return;
+        pushG({
+          id: `gp-${gp.id || idx}`,
+          title: `${gp.title}${gp.worth && gp.worth !== 'N/A' ? ` (${gp.worth} Free)` : ''}`,
+          platform: /ps5/i.test(gp.platforms || '') ? 'PS5' : /switch/i.test(gp.platforms || '') ? 'Switch / Switch 2' : 'PC',
+          kind: 'freebie',
+          dateHint: gp.end_date && gp.end_date !== 'N/A' ? `Ends ${gp.end_date.slice(0, 10)}` : 'Active Giveaway',
+          summary: (gp.description || '').slice(0, 200),
+          imageUrl: gp.thumbnail,
+          url: gp.open_giveaway_url,
+          source: `GamerPower (${gp.platforms || 'PC'})`,
+        });
+      });
+  }
+
+  const filteredG = games.filter((g) => {
+    if (subfilter === 'switch' && g.platform !== 'Switch / Switch 2') return false;
+    if (subfilter === 'pc' && g.platform !== 'PC') return false;
+    if (subfilter === 'ps5' && g.platform !== 'PS5') return false;
+    if (subfilter === 'handheld' && g.platform !== 'Handheld') return false;
+    if (subfilter === 'updates' && g.kind !== 'update-dlc') return false;
+    if (subfilter === 'rumors' && g.kind !== 'rumor') return false;
+    if (subfilter === 'freebies' && g.kind !== 'freebie') return false;
+    if (query) return `${g.title} ${g.summary} ${g.platform}`.toLowerCase().includes(query.toLowerCase());
+    return true;
+  });
+
+  return {
+    category: 'games',
+    fetchedAt,
+    regionNote: 'Switch / Switch 2 · PC · PS5 · Handheld Gaming · Updates, DLC & Rumors',
+    games: filteredG.slice(0, 90),
+    intel,
+  };
+}
+

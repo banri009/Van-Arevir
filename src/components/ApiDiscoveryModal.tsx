@@ -12,6 +12,7 @@ import {
   Loader2,
   Plus,
   Search,
+  Shield,
   ShieldCheck,
   Star,
   Ticket,
@@ -22,6 +23,7 @@ import {
   ApiTestResult,
   checkPromoLive,
   discoverPromoCodes,
+  DiscoveryTrustLevel,
   PromoCheckResult,
   PromoDiscoveryItem,
   testApiEndpoint,
@@ -40,14 +42,15 @@ interface CuratedProvider {
   id: string;
   name: string;
   country: string;
-  region: 'china' | 'global' | 'community';
+  region: 'china' | 'russia' | 'global' | 'community';
+  verifiedBadge: 'official' | 'community-tested';
   trialOffer: string;
   baseUrl: string;
   apiFormat: ApiFormat;
   defaultModel: string;
   signupUrl: string;
   strengths: string;
-  tags: Array<'china' | 'global' | 'community' | 'vision' | 'image-gen' | 'roleplay'>;
+  tags: Array<'china' | 'russia' | 'global' | 'community' | 'vision' | 'image-gen' | 'roleplay'>;
 }
 
 const CURATED_PROVIDERS: CuratedProvider[] = [
@@ -56,6 +59,7 @@ const CURATED_PROVIDERS: CuratedProvider[] = [
     name: 'Google Gemini (AI Studio)',
     country: 'USA / Global',
     region: 'global',
+    verifiedBadge: 'official',
     trialOffer: 'Permanent free tier · 1M context · no credit card',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
     apiFormat: 'gemini-native',
@@ -69,6 +73,7 @@ const CURATED_PROVIDERS: CuratedProvider[] = [
     name: 'Groq Cloud',
     country: 'USA',
     region: 'global',
+    verifiedBadge: 'official',
     trialOffer: 'Permanent free daily quota · ultra-fast LPUs',
     baseUrl: 'https://api.groq.com/openai/v1',
     apiFormat: 'openai',
@@ -82,344 +87,35 @@ const CURATED_PROVIDERS: CuratedProvider[] = [
     name: 'OpenRouter (:free models)',
     country: 'Global',
     region: 'global',
+    verifiedBadge: 'official',
     trialOffer: 'Dozens of permanent $0 ":free" models',
     baseUrl: 'https://openrouter.ai/api/v1',
     apiFormat: 'openai',
     defaultModel: 'deepseek/deepseek-chat-v3-0324:free',
     signupUrl: 'https://openrouter.ai/keys',
-    strengths: 'Huge model variety · Uncensored/Roleplay · Vision · Image Gen',
+    strengths: 'Huge model variety · Roleplay · Vision · Image Gen',
     tags: ['global', 'community', 'vision', 'image-gen', 'roleplay'],
   },
   {
-    id: 'requesty',
-    name: 'Requesty Router',
-    country: 'Global / EU',
-    region: 'community',
-    trialOffer: 'Free tier · 200 requests/day on open models · no card',
-    baseUrl: 'https://router.requesty.ai/v1',
-    apiFormat: 'openai',
-    defaultModel: 'openai/gpt-4o-mini',
-    signupUrl: 'https://app.requesty.ai/',
-    strengths: '800+ routed models · Coding · Reasoning · Multi-provider',
-    tags: ['global', 'community', 'vision', 'roleplay'],
-  },
-  {
-    id: 'regolo',
-    name: 'Regolo.ai (EU Zero Retention)',
-    country: 'Italy / EU',
+    id: 'github-models',
+    name: 'GitHub Models',
+    country: 'Global',
     region: 'global',
-    trialOffer: '30-day free trial · 1M tokens/day · no credit card',
-    baseUrl: 'https://api.regolo.ai/v1',
+    verifiedBadge: 'official',
+    trialOffer: 'Free daily inference & playground with any GitHub PAT',
+    baseUrl: 'https://models.github.ai/inference',
     apiFormat: 'openai',
-    defaultModel: 'Llama-3.3-70B-Instruct',
-    signupUrl: 'https://regolo.ai/',
-    strengths: 'Zero data retention · Llama · Qwen · Mistral · Fast EU nodes',
-    tags: ['global', 'community', 'vision', 'roleplay'],
-  },
-  {
-    id: 'fptcloud',
-    name: 'FPT AI Marketplace (FPTCloud)',
-    country: 'Vietnam / Japan',
-    region: 'china',
-    trialOffer: 'Up to $100 bonus trial credits for new users',
-    baseUrl: 'https://mkp-api.fptcloud.com/v1',
-    apiFormat: 'openai',
-    defaultModel: 'Qwen3-32B',
-    signupUrl: 'https://marketplace.fptcloud.com/',
-    strengths: 'Qwen3 · Llama · DeepSeek · Fast SEA/Asia latency',
-    tags: ['china', 'community', 'roleplay'],
-  },
-  {
-    id: 'apinex',
-    name: 'APInex Gateway',
-    country: 'Community / Global',
-    region: 'community',
-    trialOffer: 'Daily free token pool (use free/ model IDs)',
-    baseUrl: 'https://api.apinex.bond/v1',
-    apiFormat: 'openai',
-    defaultModel: 'free/glm-5.3-flash',
-    signupUrl: 'https://apinex.bond/',
-    strengths: 'Unified free/* models · Coding & chat',
-    tags: ['community', 'roleplay'],
-  },
-  {
-    id: 'dahl',
-    name: 'Dahl Inference',
-    country: 'Community / Global',
-    region: 'community',
-    trialOffer: 'Large signup trial token pool on decentralized GPUs',
-    baseUrl: 'https://inference.dahl.global/v1',
-    apiFormat: 'openai',
-    defaultModel: 'zai-org/GLM-5.3-Flash',
-    signupUrl: 'https://inference.dahl.global/',
-    strengths: 'GLM · DeepSeek · MiniMax · OpenAI-compatible',
-    tags: ['community', 'roleplay'],
-  },
-  {
-    id: 'vectorengine',
-    name: 'VectorEngine (向量引擎)',
-    country: 'China / Global',
-    region: 'community',
-    trialOffer: 'Pay-as-you-go & promo trial gateway',
-    baseUrl: 'https://api.vectorengine.ai/v1',
-    apiFormat: 'openai',
-    defaultModel: 'gpt-4o-mini',
-    signupUrl: 'https://api.vectorengine.ai/',
-    strengths: 'Multi-provider relay · Claude / GPT / Gemini / Image routes',
-    tags: ['china', 'community', 'vision', 'image-gen'],
-  },
-  {
-    id: 'notrack',
-    name: 'NoTrack AI (Zero-Log)',
-    country: 'Privacy / Global',
-    region: 'community',
-    trialOffer: 'No-log unfiltered endpoint (check portal for trial/prepaid)',
-    baseUrl: 'https://api.notrack.ai/v1',
-    apiFormat: 'openai',
-    defaultModel: 'gpt-4o',
-    signupUrl: 'https://notrack.ai/',
-    strengths: 'No logging · Unfiltered roleplay & creative writing',
-    tags: ['community', 'roleplay'],
-  },
-  {
-    id: 'electronhub',
-    name: 'Electron Hub',
-    country: 'Community / Global',
-    region: 'community',
-    trialOffer: 'Free plan + regular credit refills · 500+ models',
-    baseUrl: 'https://api.electronhub.ai/v1',
-    apiFormat: 'openai',
-    defaultModel: 'gpt-4o-mini',
-    signupUrl: 'https://www.electronhub.ai/',
-    strengths: 'Popular on Discord/Reddit · Chat · Vision · Image Gen · Roleplay',
-    tags: ['community', 'vision', 'image-gen', 'roleplay'],
-  },
-  {
-    id: 'megallm',
-    name: 'MegaLLM',
-    country: 'Community / Global',
-    region: 'community',
-    trialOffer: 'Signup & referral trial credits · 70+ frontier models',
-    baseUrl: 'https://ai.megallm.io/v1',
-    apiFormat: 'openai',
-    defaultModel: 'claude-sonnet-4',
-    signupUrl: 'https://megallm.io/',
-    strengths: 'Smart failover routing · GPT · Claude · Gemini · DeepSeek',
-    tags: ['community', 'vision', 'roleplay'],
-  },
-  {
-    id: 'voidai',
-    name: 'VoidAI',
-    country: 'Community / Global',
-    region: 'community',
-    trialOffer: 'Free & low-cost community router · 100+ models',
-    baseUrl: 'https://api.voidai.app/v1',
-    apiFormat: 'openai',
-    defaultModel: 'gpt-4o-mini',
-    signupUrl: 'https://voidai.app/',
-    strengths: 'Drop-in OpenAI SDK gateway · Chat · Vision · Roleplay',
-    tags: ['community', 'vision', 'roleplay'],
-  },
-  {
-    id: 'chutes',
-    name: 'Chutes AI (Serverless)',
-    country: 'Global / Decentralized',
-    region: 'community',
-    trialOffer: 'Community serverless tier on open-weights models',
-    baseUrl: 'https://llm.chutes.ai/v1',
-    apiFormat: 'openai',
-    defaultModel: 'deepseek-ai/DeepSeek-V3',
-    signupUrl: 'https://chutes.ai/',
-    strengths: 'Popular on r/SillyTavernAI · DeepSeek · Qwen · Uncensored',
-    tags: ['community', 'global', 'roleplay'],
-  },
-  {
-    id: 'pollinations',
-    name: 'Pollinations.ai',
-    country: 'Global / EU',
-    region: 'community',
-    trialOffer: 'Quest / Pollen trial credits + open community endpoints',
-    baseUrl: 'https://gen.pollinations.ai/v1',
-    apiFormat: 'openai',
-    defaultModel: 'openai',
-    signupUrl: 'https://enter.pollinations.ai/',
-    strengths: '590+ text & image endpoints · Flux · OpenAI-compatible',
-    tags: ['community', 'global', 'vision', 'image-gen', 'roleplay'],
-  },
-  {
-    id: 'zenmux',
-    name: 'ZenMux Gateway',
-    country: 'Global / Asia',
-    region: 'community',
-    trialOffer: 'Free tier models & starter trial · 200+ models',
-    baseUrl: 'https://zenmux.ai/api/v1',
-    apiFormat: 'openai',
-    defaultModel: 'deepseek/deepseek-chat',
-    signupUrl: 'https://zenmux.ai/',
-    strengths: 'Multi-model router · Coding · Vision · Roleplay',
-    tags: ['community', 'china', 'vision'],
-  },
-  {
-    id: 'sambanova',
-    name: 'SambaNova Cloud',
-    country: 'USA',
-    region: 'global',
-    trialOffer: 'Free developer tier + $5 trial credit · ultra-fast RDUs',
-    baseUrl: 'https://api.sambanova.ai/v1',
-    apiFormat: 'openai',
-    defaultModel: 'Meta-Llama-3.3-70B-Instruct',
-    signupUrl: 'https://cloud.sambanova.ai/',
-    strengths: 'Fast Llama 3.3 / 405B · DeepSeek R1 · Qwen',
-    tags: ['global', 'roleplay'],
-  },
-  {
-    id: 'novita',
-    name: 'Novita AI',
-    country: 'USA / Singapore',
-    region: 'global',
-    trialOffer: 'Signup trial credit + low-cost open-weights & roleplay',
-    baseUrl: 'https://api.novita.ai/v3/openai',
-    apiFormat: 'openai',
-    defaultModel: 'deepseek/deepseek-v3-0324',
-    signupUrl: 'https://novita.ai/',
-    strengths: 'DeepSeek · Qwen · Uncensored MythoMax/L3 · Image Gen',
-    tags: ['global', 'china', 'image-gen', 'roleplay'],
-  },
-  {
-    id: 'hyperbolic',
-    name: 'Hyperbolic Inference',
-    country: 'USA',
-    region: 'global',
-    trialOffer: 'Free $1–$10 developer trial credits on signup',
-    baseUrl: 'https://api.hyperbolic.xyz/v1',
-    apiFormat: 'openai',
-    defaultModel: 'deepseek-ai/DeepSeek-V3',
-    signupUrl: 'https://app.hyperbolic.xyz/',
-    strengths: 'DeepSeek R1/V3 · Qwen · Flux image gen',
-    tags: ['global', 'image-gen', 'roleplay'],
-  },
-  {
-    id: 'fireworks',
-    name: 'Fireworks AI',
-    country: 'USA',
-    region: 'global',
-    trialOffer: '$1 free starter trial credit on signup',
-    baseUrl: 'https://api.fireworks.ai/inference/v1',
-    apiFormat: 'openai',
-    defaultModel: 'accounts/fireworks/models/deepseek-v3',
-    signupUrl: 'https://fireworks.ai/',
-    strengths: 'High-speed DeepSeek · Llama · Qwen · Flux',
-    tags: ['global', 'vision', 'image-gen'],
-  },
-  {
-    id: 'nebius',
-    name: 'Nebius Token Factory',
-    country: 'EU / Netherlands',
-    region: 'global',
-    trialOffer: 'Onboarding trial credit (~$1) + startup grants',
-    baseUrl: 'https://api.studio.nebius.com/v1',
-    apiFormat: 'openai',
-    defaultModel: 'deepseek-ai/DeepSeek-V3',
-    signupUrl: 'https://studio.nebius.com/',
-    strengths: 'EU-hosted open weights · DeepSeek · Qwen · Vision',
+    defaultModel: 'openai/gpt-4o',
+    signupUrl: 'https://github.com/marketplace/models',
+    strengths: 'GPT-4o · DeepSeek R1 · Llama · Vision & coding',
     tags: ['global', 'vision'],
-  },
-  {
-    id: 'cohere',
-    name: 'Cohere (OpenAI Compatibility)',
-    country: 'Canada / Global',
-    region: 'global',
-    trialOffer: 'Permanent free trial API key (rate-limited non-commercial)',
-    baseUrl: 'https://api.cohere.ai/compatibility/v1',
-    apiFormat: 'openai',
-    defaultModel: 'command-a-03-2025',
-    signupUrl: 'https://dashboard.cohere.com/api-keys',
-    strengths: 'Command A/R · Strong RAG, JSON & multilingual documents',
-    tags: ['global'],
-  },
-  {
-    id: 'siliconflow-intl',
-    name: 'SiliconFlow Global (硅基流动)',
-    country: 'China / Global',
-    region: 'china',
-    trialOffer: 'Starter bonus + permanently free open models (Qwen/GLM/DeepSeek)',
-    baseUrl: 'https://api.siliconflow.com/v1',
-    apiFormat: 'openai',
-    defaultModel: 'Qwen/Qwen2.5-7B-Instruct',
-    signupUrl: 'https://cloud.siliconflow.com/',
-    strengths: 'Qwen · DeepSeek · GLM · Flux image generation',
-    tags: ['china', 'vision', 'image-gen', 'roleplay'],
-  },
-  {
-    id: 'siliconflow-cn',
-    name: 'SiliconFlow China (.cn)',
-    country: 'China',
-    region: 'china',
-    trialOffer: 'Free ¥14–¥20 starter credit + free 7B/9B models',
-    baseUrl: 'https://api.siliconflow.cn/v1',
-    apiFormat: 'openai',
-    defaultModel: 'deepseek-ai/DeepSeek-V3',
-    signupUrl: 'https://cloud.siliconflow.cn/',
-    strengths: 'DeepSeek R1/V3 · Qwen VL · Flux / Kolors image gen',
-    tags: ['china', 'vision', 'image-gen', 'roleplay'],
-  },
-  {
-    id: 'modelscope',
-    name: 'ModelScope (魔搭社区)',
-    country: 'China / Alibaba',
-    region: 'china',
-    trialOffer: 'Generous free daily inference calls on open Qwen/DeepSeek models',
-    baseUrl: 'https://api-inference.modelscope.cn/v1',
-    apiFormat: 'openai',
-    defaultModel: 'Qwen/Qwen2.5-72B-Instruct',
-    signupUrl: 'https://modelscope.cn/my/myaccesstoken',
-    strengths: '40+ open models · Qwen · DeepSeek · Coding & Vision',
-    tags: ['china', 'vision', 'roleplay'],
-  },
-  {
-    id: 'volcengine-ark',
-    name: 'Volcano Engine Ark (ByteDance Doubao)',
-    country: 'China',
-    region: 'china',
-    trialOffer: 'Free 500K–1M starter trial tokens per model',
-    baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
-    apiFormat: 'openai',
-    defaultModel: 'doubao-1-5-pro-32k',
-    signupUrl: 'https://console.volcengine.com/ark',
-    strengths: 'Doubao · DeepSeek · Seedream image gen · Ultra-fast CN',
-    tags: ['china', 'vision', 'image-gen', 'roleplay'],
-  },
-  {
-    id: 'zhipu-bigmodel',
-    name: 'Zhipu AI / BigModel (GLM)',
-    country: 'China',
-    region: 'china',
-    trialOffer: 'Free glm-4-flash tier + starter trial tokens',
-    baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
-    apiFormat: 'openai',
-    defaultModel: 'glm-4-flash',
-    signupUrl: 'https://open.bigmodel.cn/',
-    strengths: 'GLM-4 / GLM-5 · GLM-4V vision · CogView image gen · Roleplay',
-    tags: ['china', 'vision', 'image-gen', 'roleplay'],
-  },
-  {
-    id: 'dashscope-intl',
-    name: 'Alibaba Qwen (Model Studio Global)',
-    country: 'China / Singapore',
-    region: 'china',
-    trialOffer: '1M free trial tokens per model (90 days)',
-    baseUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
-    apiFormat: 'openai',
-    defaultModel: 'qwen-plus',
-    signupUrl: 'https://modelstudio.console.alibabacloud.com/',
-    strengths: 'Qwen Max/Plus/Coder · Qwen-VL vision · Wanx image gen',
-    tags: ['china', 'vision', 'image-gen'],
   },
   {
     id: 'nvidia-nim',
     name: 'NVIDIA NIM',
     country: 'USA / Global',
     region: 'global',
+    verifiedBadge: 'official',
     trialOffer: '1,000–5,000 free developer API credits',
     baseUrl: 'https://integrate.api.nvidia.com/v1',
     apiFormat: 'openai',
@@ -433,6 +129,7 @@ const CURATED_PROVIDERS: CuratedProvider[] = [
     name: 'Cerebras Inference',
     country: 'USA',
     region: 'global',
+    verifiedBadge: 'official',
     trialOffer: 'Free developer tier · ~2,000 tokens/sec speed',
     baseUrl: 'https://api.cerebras.ai/v1',
     apiFormat: 'openai',
@@ -442,10 +139,25 @@ const CURATED_PROVIDERS: CuratedProvider[] = [
     tags: ['global', 'roleplay'],
   },
   {
+    id: 'sambanova',
+    name: 'SambaNova Cloud',
+    country: 'USA',
+    region: 'global',
+    verifiedBadge: 'official',
+    trialOffer: 'Free developer tier + $5 trial credit · ultra-fast RDUs',
+    baseUrl: 'https://api.sambanova.ai/v1',
+    apiFormat: 'openai',
+    defaultModel: 'Meta-Llama-3.3-70B-Instruct',
+    signupUrl: 'https://cloud.sambanova.ai/',
+    strengths: 'Fast Llama 3.3 / 405B · DeepSeek R1 · Qwen',
+    tags: ['global', 'roleplay'],
+  },
+  {
     id: 'mistral',
     name: 'Mistral AI (La Plateforme)',
     country: 'France / EU',
     region: 'global',
+    verifiedBadge: 'official',
     trialOffer: 'Free Experiment tier (requires phone verify)',
     baseUrl: 'https://api.mistral.ai/v1',
     apiFormat: 'openai',
@@ -455,23 +167,25 @@ const CURATED_PROVIDERS: CuratedProvider[] = [
     tags: ['global', 'vision', 'roleplay'],
   },
   {
-    id: 'github-models',
-    name: 'GitHub Models',
-    country: 'Global',
+    id: 'cohere',
+    name: 'Cohere (OpenAI Compatibility)',
+    country: 'Canada / Global',
     region: 'global',
-    trialOffer: 'Free daily playground & API with any GitHub token',
-    baseUrl: 'https://models.inference.ai.azure.com',
+    verifiedBadge: 'official',
+    trialOffer: 'Permanent free trial API key (rate-limited non-commercial)',
+    baseUrl: 'https://api.cohere.ai/compatibility/v1',
     apiFormat: 'openai',
-    defaultModel: 'gpt-4o',
-    signupUrl: 'https://github.com/marketplace/models',
-    strengths: 'GPT-4o · DeepSeek R1 · Llama · Vision & coding',
-    tags: ['global', 'vision'],
+    defaultModel: 'command-a-03-2025',
+    signupUrl: 'https://dashboard.cohere.com/api-keys',
+    strengths: 'Command A/R · Strong RAG, JSON & multilingual documents',
+    tags: ['global'],
   },
   {
     id: 'huggingface',
     name: 'Hugging Face Router',
     country: 'Global / EU',
     region: 'global',
+    verifiedBadge: 'official',
     trialOffer: 'Free monthly inference credits on open models',
     baseUrl: 'https://router.huggingface.co/v1',
     apiFormat: 'openai',
@@ -481,10 +195,292 @@ const CURATED_PROVIDERS: CuratedProvider[] = [
     tags: ['global', 'vision', 'image-gen', 'roleplay'],
   },
   {
+    id: 'together',
+    name: 'Together AI',
+    country: 'USA',
+    region: 'global',
+    verifiedBadge: 'official',
+    trialOffer: 'Free $1–$5 starter trial credits + free open models',
+    baseUrl: 'https://api.together.xyz/v1',
+    apiFormat: 'openai',
+    defaultModel: 'meta-llama/Llama-3.3-70B-Instruct-Turbo-Free',
+    signupUrl: 'https://api.together.ai/',
+    strengths: 'Fast Llama · DeepSeek · Qwen · FLUX image models',
+    tags: ['global', 'vision', 'image-gen', 'roleplay'],
+  },
+  {
+    id: 'fireworks',
+    name: 'Fireworks AI',
+    country: 'USA',
+    region: 'global',
+    verifiedBadge: 'official',
+    trialOffer: '$1 free starter trial credit on signup',
+    baseUrl: 'https://api.fireworks.ai/inference/v1',
+    apiFormat: 'openai',
+    defaultModel: 'accounts/fireworks/models/deepseek-v3',
+    signupUrl: 'https://fireworks.ai/',
+    strengths: 'High-speed DeepSeek · Llama · Qwen · Flux',
+    tags: ['global', 'vision', 'image-gen'],
+  },
+  {
+    id: 'deepinfra',
+    name: 'DeepInfra',
+    country: 'USA / Global',
+    region: 'global',
+    verifiedBadge: 'official',
+    trialOffer: 'Low-cost open-weights + periodic free trial promos',
+    baseUrl: 'https://api.deepinfra.com/v1/openai',
+    apiFormat: 'openai',
+    defaultModel: 'deepseek-ai/DeepSeek-V3',
+    signupUrl: 'https://deepinfra.com/',
+    strengths: 'DeepSeek · Qwen · Llama · Vision & Flux',
+    tags: ['global', 'vision', 'image-gen', 'roleplay'],
+  },
+  {
+    id: 'hyperbolic',
+    name: 'Hyperbolic Inference',
+    country: 'USA',
+    region: 'global',
+    verifiedBadge: 'official',
+    trialOffer: 'Free $1–$10 developer trial credits on signup',
+    baseUrl: 'https://api.hyperbolic.xyz/v1',
+    apiFormat: 'openai',
+    defaultModel: 'deepseek-ai/DeepSeek-V3',
+    signupUrl: 'https://app.hyperbolic.xyz/',
+    strengths: 'DeepSeek R1/V3 · Qwen · Flux image gen',
+    tags: ['global', 'image-gen', 'roleplay'],
+  },
+  {
+    id: 'nebius',
+    name: 'Nebius Token Factory',
+    country: 'EU / Netherlands',
+    region: 'global',
+    verifiedBadge: 'official',
+    trialOffer: 'Onboarding trial credit (~$1) + startup grants',
+    baseUrl: 'https://api.studio.nebius.com/v1',
+    apiFormat: 'openai',
+    defaultModel: 'deepseek-ai/DeepSeek-V3',
+    signupUrl: 'https://studio.nebius.com/',
+    strengths: 'EU-hosted open weights · DeepSeek · Qwen · Vision',
+    tags: ['global', 'vision'],
+  },
+  {
+    id: 'regolo',
+    name: 'Regolo.ai (EU Zero Retention)',
+    country: 'Italy / EU',
+    region: 'global',
+    verifiedBadge: 'official',
+    trialOffer: '30-day free trial · 1M tokens/day · no credit card',
+    baseUrl: 'https://api.regolo.ai/v1',
+    apiFormat: 'openai',
+    defaultModel: 'Llama-3.3-70B-Instruct',
+    signupUrl: 'https://regolo.ai/',
+    strengths: 'Zero data retention · Llama · Qwen · Mistral · Fast EU nodes',
+    tags: ['global', 'community', 'vision', 'roleplay'],
+  },
+  {
+    id: 'novita',
+    name: 'Novita AI',
+    country: 'USA / Singapore',
+    region: 'global',
+    verifiedBadge: 'official',
+    trialOffer: 'Signup trial credit + low-cost open-weights & roleplay',
+    baseUrl: 'https://api.novita.ai/v3/openai',
+    apiFormat: 'openai',
+    defaultModel: 'deepseek/deepseek-v3-0324',
+    signupUrl: 'https://novita.ai/',
+    strengths: 'DeepSeek · Qwen · Uncensored MythoMax/L3 · Image Gen',
+    tags: ['global', 'china', 'image-gen', 'roleplay'],
+  },
+  {
+    id: 'requesty',
+    name: 'Requesty Router',
+    country: 'Global / EU',
+    region: 'community',
+    verifiedBadge: 'community-tested',
+    trialOffer: 'Free tier · 200 requests/day on open models · no card',
+    baseUrl: 'https://router.requesty.ai/v1',
+    apiFormat: 'openai',
+    defaultModel: 'openai/gpt-4o-mini',
+    signupUrl: 'https://app.requesty.ai/',
+    strengths: '800+ routed models · Coding · Reasoning · Multi-provider',
+    tags: ['global', 'community', 'vision', 'roleplay'],
+  },
+  {
+    id: 'chutes',
+    name: 'Chutes AI (Serverless)',
+    country: 'Global / Bittensor',
+    region: 'community',
+    verifiedBadge: 'community-tested',
+    trialOffer: 'Community serverless tier on open-weights models',
+    baseUrl: 'https://llm.chutes.ai/v1',
+    apiFormat: 'openai',
+    defaultModel: 'deepseek-ai/DeepSeek-V3',
+    signupUrl: 'https://chutes.ai/',
+    strengths: 'Popular on r/SillyTavernAI · DeepSeek · Qwen · Uncensored',
+    tags: ['community', 'global', 'roleplay'],
+  },
+  {
+    id: 'pollinations',
+    name: 'Pollinations.ai',
+    country: 'Global / EU',
+    region: 'community',
+    verifiedBadge: 'community-tested',
+    trialOffer: 'Quest / Pollen trial credits + open community endpoints',
+    baseUrl: 'https://gen.pollinations.ai/v1',
+    apiFormat: 'openai',
+    defaultModel: 'openai',
+    signupUrl: 'https://enter.pollinations.ai/',
+    strengths: 'Text & Flux image endpoints · Open-source community project',
+    tags: ['community', 'global', 'vision', 'image-gen', 'roleplay'],
+  },
+  // --- CHINA & ASIA ---
+  {
+    id: 'siliconflow-intl',
+    name: 'SiliconFlow Global (硅基流动)',
+    country: 'China / Global',
+    region: 'china',
+    verifiedBadge: 'official',
+    trialOffer: 'Starter bonus + permanently free open models (Qwen/GLM/DeepSeek)',
+    baseUrl: 'https://api.siliconflow.com/v1',
+    apiFormat: 'openai',
+    defaultModel: 'Qwen/Qwen2.5-7B-Instruct',
+    signupUrl: 'https://cloud.siliconflow.com/',
+    strengths: 'Qwen · DeepSeek · GLM · Flux image generation',
+    tags: ['china', 'vision', 'image-gen', 'roleplay'],
+  },
+  {
+    id: 'siliconflow-cn',
+    name: 'SiliconFlow China (.cn)',
+    country: 'China',
+    region: 'china',
+    verifiedBadge: 'official',
+    trialOffer: 'Free ¥14–¥20 starter credit + free 7B/9B models',
+    baseUrl: 'https://api.siliconflow.cn/v1',
+    apiFormat: 'openai',
+    defaultModel: 'deepseek-ai/DeepSeek-V3',
+    signupUrl: 'https://cloud.siliconflow.cn/',
+    strengths: 'DeepSeek R1/V3 · Qwen VL · Flux / Kolors image gen',
+    tags: ['china', 'vision', 'image-gen', 'roleplay'],
+  },
+  {
+    id: 'modelscope',
+    name: 'ModelScope (魔搭社区)',
+    country: 'China / Alibaba',
+    region: 'china',
+    verifiedBadge: 'official',
+    trialOffer: 'Generous free daily inference calls on open Qwen/DeepSeek models',
+    baseUrl: 'https://api-inference.modelscope.cn/v1',
+    apiFormat: 'openai',
+    defaultModel: 'Qwen/Qwen2.5-72B-Instruct',
+    signupUrl: 'https://modelscope.cn/my/myaccesstoken',
+    strengths: '40+ open models · Qwen · DeepSeek · Coding & Vision',
+    tags: ['china', 'vision', 'roleplay'],
+  },
+  {
+    id: 'dashscope-intl',
+    name: 'Alibaba Qwen (Model Studio Global)',
+    country: 'China / Singapore',
+    region: 'china',
+    verifiedBadge: 'official',
+    trialOffer: '1M free trial tokens per model (90 days)',
+    baseUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
+    apiFormat: 'openai',
+    defaultModel: 'qwen-plus',
+    signupUrl: 'https://modelstudio.console.alibabacloud.com/',
+    strengths: 'Qwen Max/Plus/Coder · Qwen-VL vision · Wanx image gen',
+    tags: ['china', 'vision', 'image-gen'],
+  },
+  {
+    id: 'zhipu-bigmodel',
+    name: 'Zhipu AI / BigModel (GLM CN)',
+    country: 'China',
+    region: 'china',
+    verifiedBadge: 'official',
+    trialOffer: 'Permanent free glm-4-flash tier + starter trial tokens',
+    baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+    apiFormat: 'openai',
+    defaultModel: 'glm-4-flash',
+    signupUrl: 'https://open.bigmodel.cn/',
+    strengths: 'GLM-4 / GLM-4.5 · GLM-4V vision · CogView image gen',
+    tags: ['china', 'vision', 'image-gen', 'roleplay'],
+  },
+  {
+    id: 'z-ai-intl',
+    name: 'Z.ai International (Zhipu Global)',
+    country: 'China / Global',
+    region: 'china',
+    verifiedBadge: 'official',
+    trialOffer: 'Official global GLM API + free glm-4.5-flash tier',
+    baseUrl: 'https://api.z.ai/api/paas/v4',
+    apiFormat: 'openai',
+    defaultModel: 'glm-4.5-flash',
+    signupUrl: 'https://z.ai/manage-apikey/apikey-list',
+    strengths: 'Global English docs · GLM-4.5 · Coding & reasoning',
+    tags: ['china', 'global', 'vision', 'roleplay'],
+  },
+  {
+    id: 'volcengine-ark',
+    name: 'Volcano Engine Ark (ByteDance Doubao)',
+    country: 'China',
+    region: 'china',
+    verifiedBadge: 'official',
+    trialOffer: 'Free 500K–1M starter trial tokens per model',
+    baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
+    apiFormat: 'openai',
+    defaultModel: 'doubao-1-5-pro-32k',
+    signupUrl: 'https://console.volcengine.com/ark',
+    strengths: 'Doubao · DeepSeek · Seedream image gen · Ultra-fast CN',
+    tags: ['china', 'vision', 'image-gen', 'roleplay'],
+  },
+  {
+    id: 'baidu-qianfan',
+    name: 'Baidu Qianfan (千帆 ERNIE)',
+    country: 'China',
+    region: 'china',
+    verifiedBadge: 'official',
+    trialOffer: 'Free ERNIE-Speed / Lite tier + starter balance on Qianfan V2',
+    baseUrl: 'https://qianfan.baidubce.com/v2',
+    apiFormat: 'openai',
+    defaultModel: 'ernie-speed-128k',
+    signupUrl: 'https://console.bce.baidu.com/qianfan/',
+    strengths: 'OpenAI V2 compatible · ERNIE 4.5 · DeepSeek hosted CN',
+    tags: ['china'],
+  },
+  {
+    id: 'tencent-hunyuan',
+    name: 'Tencent Hunyuan (腾讯混元)',
+    country: 'China',
+    region: 'china',
+    verifiedBadge: 'official',
+    trialOffer: 'Free hunyuan-lite permanent quota + 1M starter tokens',
+    baseUrl: 'https://api.hunyuan.cloud.tencent.com/v1',
+    apiFormat: 'openai',
+    defaultModel: 'hunyuan-lite',
+    signupUrl: 'https://console.cloud.tencent.com/hunyuan',
+    strengths: 'Hunyuan-Lite permanent free · Chinese/English writing & vision',
+    tags: ['china', 'vision'],
+  },
+  {
+    id: 'deepseek',
+    name: 'DeepSeek Official',
+    country: 'China',
+    region: 'china',
+    verifiedBadge: 'official',
+    trialOffer: 'Promotional starter balance + ultra-low cost',
+    baseUrl: 'https://api.deepseek.com/v1',
+    apiFormat: 'openai',
+    defaultModel: 'deepseek-chat',
+    signupUrl: 'https://platform.deepseek.com/',
+    strengths: 'DeepSeek R1 thinking · DeepSeek V3 coding & roleplay',
+    tags: ['china', 'roleplay'],
+  },
+  {
     id: 'moonshot',
     name: 'Moonshot AI (Kimi)',
     country: 'China',
     region: 'china',
+    verifiedBadge: 'official',
     trialOffer: 'Starter trial credit (~¥15) on signup',
     baseUrl: 'https://api.moonshot.ai/v1',
     apiFormat: 'openai',
@@ -498,6 +494,7 @@ const CURATED_PROVIDERS: CuratedProvider[] = [
     name: 'StepFun (阶跃星辰)',
     country: 'China',
     region: 'china',
+    verifiedBadge: 'official',
     trialOffer: 'Free trial credits for new developers',
     baseUrl: 'https://api.stepfun.com/v1',
     apiFormat: 'openai',
@@ -511,6 +508,7 @@ const CURATED_PROVIDERS: CuratedProvider[] = [
     name: 'MiniMax Open Platform',
     country: 'China / Global',
     region: 'china',
+    verifiedBadge: 'official',
     trialOffer: 'Starter trial credits upon registration',
     baseUrl: 'https://api.minimaxi.com/v1',
     apiFormat: 'openai',
@@ -520,44 +518,120 @@ const CURATED_PROVIDERS: CuratedProvider[] = [
     tags: ['china', 'roleplay'],
   },
   {
-    id: 'deepseek',
-    name: 'DeepSeek Official',
-    country: 'China',
+    id: 'fptcloud',
+    name: 'FPT AI Marketplace (FPTCloud)',
+    country: 'Vietnam / Japan',
     region: 'china',
-    trialOffer: 'Promotional starter balance + ultra-low cost',
-    baseUrl: 'https://api.deepseek.com/v1',
+    verifiedBadge: 'official',
+    trialOffer: 'Up to $100 bonus trial credits for new users',
+    baseUrl: 'https://mkp-api.fptcloud.com/v1',
     apiFormat: 'openai',
-    defaultModel: 'deepseek-chat',
-    signupUrl: 'https://platform.deepseek.com/',
-    strengths: 'DeepSeek R1 thinking · DeepSeek V3 coding & roleplay',
-    tags: ['china', 'roleplay'],
+    defaultModel: 'Qwen3-32B',
+    signupUrl: 'https://marketplace.fptcloud.com/',
+    strengths: 'Qwen3 · Llama · DeepSeek · Fast SEA/Asia latency',
+    tags: ['china', 'community', 'roleplay'],
+  },
+  // --- RUSSIA & CIS ---
+  {
+    id: 'yandex-ai',
+    name: 'Yandex Cloud AI Studio (YandexGPT)',
+    country: 'Russia / CIS',
+    region: 'russia',
+    verifiedBadge: 'official',
+    trialOffer: '₽4,000 Cloud grant for new accounts · OpenAI compatible',
+    baseUrl: 'https://llm.api.cloud.yandex.net/v1',
+    apiFormat: 'openai',
+    defaultModel: 'yandexgpt-lite/latest',
+    signupUrl: 'https://yandex.cloud/ru/services/yandexgpt',
+    strengths: 'Official Russian LLM · YandexGPT / Qwen / Llama · Vision & coding',
+    tags: ['russia', 'roleplay'],
+  },
+  {
+    id: 'vsegpt-ru',
+    name: 'VseGPT (Russia Multi-Model)',
+    country: 'Russia / CIS',
+    region: 'russia',
+    verifiedBadge: 'community-tested',
+    trialOffer: 'Starter ruble bonus for new users · local RU cards & SBP',
+    baseUrl: 'https://api.vsegpt.ru/v1',
+    apiFormat: 'openai',
+    defaultModel: 'openai/gpt-4o-mini',
+    signupUrl: 'https://vsegpt.ru/',
+    strengths: 'Well-known RU developer aggregator · GPT / Claude / DeepSeek / Flux',
+    tags: ['russia', 'community', 'vision', 'image-gen', 'roleplay'],
+  },
+  {
+    id: 'proxyapi-ru',
+    name: 'ProxyAPI (RU Developer Gateway)',
+    country: 'Russia / CIS',
+    region: 'russia',
+    verifiedBadge: 'community-tested',
+    trialOffer: 'Established RU gateway · OpenAI/Claude/Gemini compatible',
+    baseUrl: 'https://api.proxyapi.ru/openai/v1',
+    apiFormat: 'openai',
+    defaultModel: 'gpt-4o-mini',
+    signupUrl: 'https://proxyapi.ru/',
+    strengths: 'Popular on Habr / VC.ru · Direct RU access without VPN',
+    tags: ['russia', 'community', 'vision', 'image-gen'],
+  },
+  {
+    id: 'aitunnel-ru',
+    name: 'AiTunnel (Russia Gateway)',
+    country: 'Russia / CIS',
+    region: 'russia',
+    verifiedBadge: 'community-tested',
+    trialOffer: 'Starter trial balance · local Russian access',
+    baseUrl: 'https://api.aitunnel.ru/v1',
+    apiFormat: 'openai',
+    defaultModel: 'gpt-4o-mini',
+    signupUrl: 'https://aitunnel.ru/',
+    strengths: 'Russian OpenAI-compatible router · Chat, coding & vision',
+    tags: ['russia', 'community', 'vision'],
   },
 ];
 
-const QUICK_SEARCH_TOPICS = [
+type LiveSearchScope = 'all' | 'global' | 'china' | 'russia' | 'discord' | 'telegram' | 'reddit' | 'github';
+
+const QUICK_SEARCH_TOPICS: Array<{ label: string; scope: LiveSearchScope; query: string }> = [
   {
-    label: 'Reddit / Discord Routers',
-    query: 'free LLM API router trial Reddit Discord SillyTavern LocalLLaMA base_url',
+    label: 'All Proven Trials',
+    scope: 'all',
+    query: 'free LLM API trial credits official OpenAI compatible base_url 2026',
   },
   {
-    label: 'New Free & Trial APIs',
-    query: 'free LLM API trial credits OpenAI compatible base_url 2026',
+    label: 'Discord Channels',
+    scope: 'discord',
+    query: 'official AI Discord free LLM API trial credits OpenAI base_url',
   },
   {
-    label: 'China / Vietnam / Asia',
-    query: 'Chinese Asian free AI API trial SiliconFlow ModelScope FPTCloud Volcengine base_url',
+    label: 'Telegram Channels',
+    scope: 'telegram',
+    query: 'telegram free AI API trial SiliconFlow OpenRouter base_url',
+  },
+  {
+    label: 'China / 中文 (Linux.do / V2EX)',
+    scope: 'china',
+    query: '免费 LLM API 额度 公益站 SiliconFlow ModelScope BigModel base_url',
+  },
+  {
+    label: 'Russia / RU (Habr / TG)',
+    scope: 'russia',
+    query: 'бесплатный LLM API токен YandexGPT GigaChat VseGPT Habr base_url',
+  },
+  {
+    label: 'Reddit (LocalLLaMA)',
+    scope: 'reddit',
+    query: 'free LLM API trial tier OpenAI compatible LocalLLaMA SillyTavern',
+  },
+  {
+    label: 'GitHub Free Lists',
+    scope: 'github',
+    query: 'awesome-free-llm-apis OR free-llm-api-resources',
   },
   {
     label: 'Free Image Gen APIs',
+    scope: 'global',
     query: 'free image generation API trial flux openai compatible endpoint',
-  },
-  {
-    label: 'Uncensored / No-Track',
-    query: 'free roleplay uncensored no-log LLM API OpenAI compatible endpoint',
-  },
-  {
-    label: 'GitHub Free API Lists',
-    query: 'awesome-free-llm-apis OR free-llm-api-resources',
   },
 ];
 
@@ -566,6 +640,10 @@ interface LiveDiscoveryResult {
   url: string;
   snippet: string;
   source: string;
+  platform?: 'X' | 'Telegram' | 'Discord' | 'Reddit' | 'GitHub' | 'Web';
+  language?: 'ZH' | 'RU' | 'VI' | 'EN';
+  trustLevel?: DiscoveryTrustLevel;
+  trustNote?: string;
   detectedBaseUrls: string[];
   stars?: number;
   updatedAt?: string;
@@ -580,7 +658,7 @@ interface ApiDiscoveryModalProps {
   onPickProvider: (template: DiscoveredProviderTemplate) => void;
 }
 
-type DirectoryFilter = 'all' | 'community' | 'china' | 'global' | 'vision' | 'image-gen' | 'roleplay';
+type DirectoryFilter = 'all' | 'global' | 'china' | 'russia' | 'community' | 'vision' | 'image-gen' | 'roleplay';
 type PromoScope = 'all' | 'x' | 'telegram' | 'discord' | 'reddit' | 'github';
 type PromoLangFilter = 'all' | 'en' | 'zh' | 'ru';
 
@@ -595,7 +673,8 @@ export const ApiDiscoveryModal: React.FC<ApiDiscoveryModalProps> = ({
   const [dirSearch, setDirSearch] = useState('');
   const [copiedUrl, setCopiedUrl] = useState('');
 
-  const [liveQuery, setLiveQuery] = useState('free LLM API router trial Reddit Discord SillyTavern base_url');
+  const [liveQuery, setLiveQuery] = useState('free LLM API trial credits official OpenAI compatible base_url 2026');
+  const [liveScope, setLiveScope] = useState<LiveSearchScope>('all');
   const [isSearching, setIsSearching] = useState(false);
   const [liveError, setLiveError] = useState('');
   const [liveResults, setLiveResults] = useState<LiveDiscoveryResult[]>([]);
@@ -772,17 +851,19 @@ export const ApiDiscoveryModal: React.FC<ApiDiscoveryModalProps> = ({
     }
   };
 
-  const runLiveSearch = async (overrideQuery?: string) => {
+  const runLiveSearch = async (overrideQuery?: string, overrideScope?: LiveSearchScope) => {
     const q = (overrideQuery ?? liveQuery).trim();
+    const sc = overrideScope ?? liveScope;
     if (!q) return;
     if (overrideQuery) setLiveQuery(overrideQuery);
+    if (overrideScope) setLiveScope(overrideScope);
     setIsSearching(true);
     setLiveError('');
     setHasSearchedOnce(true);
 
     try {
       if (isStandaloneNative()) {
-        const data = await standaloneDiscoverApis(q);
+        const data = await standaloneDiscoverApis(q, sc);
         setLiveResults(Array.isArray(data.results) ? data.results : []);
         return;
       }
@@ -790,11 +871,11 @@ export const ApiDiscoveryModal: React.FC<ApiDiscoveryModalProps> = ({
         const res = await fetch('/api/discover-apis', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ query: q }),
+          body: JSON.stringify({ query: q, scope: sc }),
         });
         const ct = (res.headers.get('content-type') || '').toLowerCase();
         if (res.status === 404 || res.status === 405 || ct.includes('text/html')) {
-          const data = await standaloneDiscoverApis(q);
+          const data = await standaloneDiscoverApis(q, sc);
           setLiveResults(Array.isArray(data.results) ? data.results : []);
           return;
         }
@@ -807,7 +888,7 @@ export const ApiDiscoveryModal: React.FC<ApiDiscoveryModalProps> = ({
         }
         setLiveResults(Array.isArray(json.results) ? json.results : []);
       } catch {
-        const data = await standaloneDiscoverApis(q);
+        const data = await standaloneDiscoverApis(q, sc);
         setLiveResults(Array.isArray(data.results) ? data.results : []);
       }
     } catch (err) {
@@ -857,7 +938,7 @@ export const ApiDiscoveryModal: React.FC<ApiDiscoveryModalProps> = ({
                     Free &amp; Trial API Finder
                   </h2>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Global, China &amp; live web discovery · get your own free keys
+                    Proven Global, China, Russia &amp; community sources · anti-scam filtered
                   </p>
                 </div>
               </div>
@@ -968,9 +1049,10 @@ export const ApiDiscoveryModal: React.FC<ApiDiscoveryModalProps> = ({
                   {(
                     [
                       { id: 'all', label: 'All Regions' },
-                      { id: 'community', label: 'Reddit / Routers' },
-                      { id: 'china', label: 'China / Asia' },
                       { id: 'global', label: 'Global / US / EU' },
+                      { id: 'china', label: 'China / Asia' },
+                      { id: 'russia', label: 'Russia / CIS' },
+                      { id: 'community', label: 'Tested Routers' },
                       { id: 'vision', label: 'See Pics' },
                       { id: 'image-gen', label: 'Gen Pics' },
                       { id: 'roleplay', label: 'Roleplay' },
@@ -998,9 +1080,25 @@ export const ApiDiscoveryModal: React.FC<ApiDiscoveryModalProps> = ({
                       className="rounded-2xl bg-slate-50 dark:bg-[#1A2129] border border-slate-200/85 dark:border-white/[0.08] p-3.5 space-y-2"
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="text-sm font-semibold text-slate-900 dark:text-white truncate">
-                            {provider.name}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                              {provider.name}
+                            </span>
+                            <span
+                              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[10px] font-semibold ${
+                                provider.verifiedBadge === 'official'
+                                  ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent-text)]'
+                                  : 'bg-sky-50 dark:bg-sky-500/15 border-sky-200 dark:border-sky-500/35 text-sky-700 dark:text-sky-300'
+                              }`}
+                            >
+                              <ShieldCheck className="w-2.5 h-2.5 shrink-0" />
+                              <span>
+                                {provider.verifiedBadge === 'official'
+                                  ? 'Proven Official'
+                                  : 'Tested Community'}
+                              </span>
+                            </span>
                           </div>
                           <div className="text-[11px] text-[var(--accent-text)] font-medium mt-0.5">
                             {provider.country} · {provider.trialOffer}
@@ -1130,19 +1228,57 @@ export const ApiDiscoveryModal: React.FC<ApiDiscoveryModalProps> = ({
                   </button>
                 </div>
 
+                {/* Source & Region Scope Filter Pills */}
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1.5 shrink-0 no-scrollbar">
+                  {(
+                    [
+                      { id: 'all', label: 'All Sources' },
+                      { id: 'global', label: 'Global' },
+                      { id: 'china', label: 'China / 中文' },
+                      { id: 'russia', label: 'Russia / RU' },
+                      { id: 'discord', label: 'Discord' },
+                      { id: 'telegram', label: 'Telegram' },
+                      { id: 'reddit', label: 'Reddit' },
+                      { id: 'github', label: 'GitHub' },
+                    ] as Array<{ id: LiveSearchScope; label: string }>
+                  ).map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => void runLiveSearch(liveQuery, s.id)}
+                      disabled={isSearching}
+                      className={`min-h-[30px] px-2.5 rounded-xl border text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors ${
+                        liveScope === s.id
+                          ? 'bg-[var(--accent-solid)] border-transparent text-[var(--accent-on-solid)]'
+                          : 'bg-slate-50 dark:bg-[#1A2129] border-slate-200/85 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
+
                 {/* One-tap discovery presets */}
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-2 mb-1.5 shrink-0 no-scrollbar">
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1.5 mb-1 shrink-0 no-scrollbar">
                   {QUICK_SEARCH_TOPICS.map((topic) => (
                     <button
                       key={topic.label}
                       type="button"
-                      onClick={() => void runLiveSearch(topic.query)}
+                      onClick={() => void runLiveSearch(topic.query, topic.scope)}
                       disabled={isSearching}
-                      className="min-h-[32px] px-2.5 rounded-xl bg-slate-50 dark:bg-[#1A2129] hover:bg-slate-100 dark:hover:bg-[#232D38] border border-slate-200/85 dark:border-white/[0.08] text-[11px] font-medium text-[var(--accent-text)] whitespace-nowrap shrink-0 transition-colors"
+                      className="min-h-[30px] px-2.5 rounded-xl bg-slate-50 dark:bg-[#1A2129] hover:bg-slate-100 dark:hover:bg-[#232D38] border border-slate-200/85 dark:border-white/[0.08] text-[11px] font-medium text-[var(--accent-text)] whitespace-nowrap shrink-0 transition-colors"
                     >
                       {topic.label}
                     </button>
                   ))}
+                </div>
+
+                {/* Anti-Scam Shield Notice */}
+                <div className="mb-2 flex items-center gap-1.5 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-border)] px-2.5 py-1.5 text-[11px] text-[var(--accent-text)] shrink-0">
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    Anti-Scam Shield active: leaked keys, shorteners, raw IPs &amp; sketchy relays are automatically blocked.
+                  </span>
                 </div>
 
                 {liveError && (
@@ -1243,13 +1379,51 @@ export const ApiDiscoveryModal: React.FC<ApiDiscoveryModalProps> = ({
                       Tap Search or pick a topic above to scan live web &amp; GitHub API lists.
                     </div>
                   ) : (
-                    liveResults.map((item, idx) => (
+                    liveResults.map((item, idx) => {
+                      const trustBadge =
+                        item.trustLevel === 'verified-official'
+                          ? {
+                              label: 'Verified Official',
+                              cls: 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent-text)]',
+                              Icon: ShieldCheck,
+                            }
+                          : item.trustLevel === 'trusted-community'
+                          ? {
+                              label: 'Trusted Community',
+                              cls: 'bg-sky-50 dark:bg-sky-500/15 border-sky-200 dark:border-sky-500/35 text-sky-700 dark:text-sky-300',
+                              Icon: ShieldCheck,
+                            }
+                          : {
+                              label: 'Verify Carefully',
+                              cls: 'bg-amber-50 dark:bg-amber-500/15 border-amber-200 dark:border-amber-500/35 text-amber-700 dark:text-amber-300',
+                              Icon: Shield,
+                            };
+                      const TrustIcon = trustBadge.Icon;
+                      return (
                       <div
                         key={`${item.url}-${idx}`}
                         className="rounded-2xl bg-slate-50 dark:bg-[#1A2129] border border-slate-200/85 dark:border-white/[0.08] p-3.5 space-y-2"
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                              <span
+                                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[10px] font-semibold ${trustBadge.cls}`}
+                              >
+                                <TrustIcon className="w-2.5 h-2.5 shrink-0" />
+                                <span>{trustBadge.label}</span>
+                              </span>
+                              {item.platform && (
+                                <span className="px-1.5 py-0.5 rounded-md bg-slate-200/70 dark:bg-white/[0.07] text-[10px] font-mono text-slate-700 dark:text-slate-300">
+                                  {item.platform}
+                                </span>
+                              )}
+                              {item.language && (
+                                <span className="px-1.5 py-0.5 rounded-md bg-slate-200/70 dark:bg-white/[0.07] text-[10px] font-mono text-slate-700 dark:text-slate-300">
+                                  {item.language}
+                                </span>
+                              )}
+                            </div>
                             <a
                               href={item.url}
                               target="_blank"
@@ -1270,6 +1444,12 @@ export const ApiDiscoveryModal: React.FC<ApiDiscoveryModalProps> = ({
                             </div>
                           </div>
                         </div>
+
+                        {item.trustNote && (
+                          <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                            {item.trustNote}
+                          </div>
+                        )}
 
                         {item.snippet && (
                           <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-3 leading-relaxed">
@@ -1349,7 +1529,8 @@ export const ApiDiscoveryModal: React.FC<ApiDiscoveryModalProps> = ({
                           </div>
                         )}
                       </div>
-                    ))
+                      );
+                    })
                   )}
                 </div>
               </>
@@ -1479,6 +1660,13 @@ export const ApiDiscoveryModal: React.FC<ApiDiscoveryModalProps> = ({
                       </button>
                     )}
                   </div>
+                </div>
+
+                <div className="mb-2 flex items-center gap-1.5 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-border)] px-2.5 py-1.5 text-[11px] text-[var(--accent-text)] shrink-0">
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    Anti-Scam Shield active: suspicious shorteners, leaked/cracked key traps &amp; unverified hosts are filtered out.
+                  </span>
                 </div>
 
                 {promoError && (
@@ -1623,6 +1811,26 @@ export const ApiDiscoveryModal: React.FC<ApiDiscoveryModalProps> = ({
                                 >
                                   {badgeLabel}
                                 </span>
+                                {item.trustLevel && (
+                                  <span
+                                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[10px] font-semibold ${
+                                      item.trustLevel === 'verified-official'
+                                        ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent-text)]'
+                                        : item.trustLevel === 'trusted-community'
+                                        ? 'bg-sky-50 dark:bg-sky-500/15 border-sky-200 dark:border-sky-500/35 text-sky-700 dark:text-sky-300'
+                                        : 'bg-amber-50 dark:bg-amber-500/15 border-amber-200 dark:border-amber-500/35 text-amber-700 dark:text-amber-300'
+                                    }`}
+                                  >
+                                    <ShieldCheck className="w-2.5 h-2.5 shrink-0" />
+                                    <span>
+                                      {item.trustLevel === 'verified-official'
+                                        ? 'Verified Official'
+                                        : item.trustLevel === 'trusted-community'
+                                        ? 'Trusted Community'
+                                        : 'Verify Carefully'}
+                                    </span>
+                                  </span>
+                                )}
                                 <span className="px-1.5 py-0.5 rounded-md bg-slate-200/70 dark:bg-white/[0.07] text-[10px] font-mono text-slate-700 dark:text-slate-300">
                                   {item.platform}
                                 </span>
@@ -1673,6 +1881,7 @@ export const ApiDiscoveryModal: React.FC<ApiDiscoveryModalProps> = ({
 
                           <div className="text-[11px] text-slate-500 dark:text-slate-400">
                             {liveCheck ? liveCheck.summary : item.statusReason}
+                            {item.trustNote ? ` · ${item.trustNote}` : ''}
                           </div>
 
                           {item.promoCodes.length > 0 && (

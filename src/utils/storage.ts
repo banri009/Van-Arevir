@@ -18,8 +18,9 @@ const CONVERSATIONS_FALLBACK_KEY = 'arevirvan_ai_conversations_fallback_v1';
 const JANITOR_DRAFTS_KEY = 'arevirvan_janitor_drafts_v1';
 const BUILDER_PROJECTS_KEY = 'arevirvan_builder_projects_v1';
 const DB_NAME = 'arevirvan_ai_db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_NAME = 'conversations';
+const APK_STORE_NAME = 'apk_sessions';
 
 export const PROVIDER_PRESETS: Array<{
   id: ProviderPresetId;
@@ -298,6 +299,7 @@ const VALID_ACCENTS = new Set([
   'amber',
   'graphite',
   'cyberpunk',
+  'doom',
   'aurora',
   'violet',
   'sunset',
@@ -458,6 +460,9 @@ function openDB(): Promise<IDBDatabase> {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE_NAME)) {
         db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(APK_STORE_NAME)) {
+        db.createObjectStore(APK_STORE_NAME, { keyPath: 'id' });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -893,5 +898,63 @@ export async function restoreFullAppBackup(
   };
 }
 
+export interface PersistedApkSession {
+  id: 'active';
+  fileName: string;
+  fileType: string;
+  fileBlob: Blob;
+  editedTextFiles: Record<string, string>;
+  auditPrompt: string;
+  auditResult: string;
+  lastAuditPrompt: string;
+  appliedImprovementsList: Array<{ label: string; target?: string; type: 'file' | 'android' }>;
+  appliedAndroidTweaks: Record<string, unknown> | null;
+  updatedAt: number;
+}
 
+export async function saveApkStudioSession(
+  session: Omit<PersistedApkSession, 'id' | 'updatedAt'>
+): Promise<void> {
+  try {
+    const db = await openDB();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(APK_STORE_NAME, 'readwrite');
+      const store = tx.objectStore(APK_STORE_NAME);
+      const req = store.put({ ...session, id: 'active', updatedAt: Date.now() });
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    // ignore storage quota errors on huge APKs
+  }
+}
 
+export async function loadApkStudioSession(): Promise<PersistedApkSession | null> {
+  try {
+    const db = await openDB();
+    return await new Promise<PersistedApkSession | null>((resolve, reject) => {
+      const tx = db.transaction(APK_STORE_NAME, 'readonly');
+      const store = tx.objectStore(APK_STORE_NAME);
+      const req = store.get('active');
+      req.onsuccess = () => resolve((req.result as PersistedApkSession) || null);
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function clearApkStudioSession(): Promise<void> {
+  try {
+    const db = await openDB();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(APK_STORE_NAME, 'readwrite');
+      const store = tx.objectStore(APK_STORE_NAME);
+      const req = store.delete('active');
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    // ignore
+  }
+}

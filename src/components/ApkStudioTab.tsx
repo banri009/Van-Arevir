@@ -65,6 +65,11 @@ import {
   verifyGithubToken,
 } from '../utils/githubClient';
 import { SYNTAX_THEMES } from '../utils/syntaxThemes';
+import {
+  clearApkStudioSession,
+  loadApkStudioSession,
+  saveApkStudioSession,
+} from '../utils/storage';
 import { AppleSwitch } from './AppleSwitch';
 import { MarkdownRenderer } from './MarkdownRenderer';
 
@@ -153,6 +158,8 @@ export const ApkStudioTab: React.FC<ApkStudioTabProps> = ({
   const replaceImageInputRef = useRef<HTMLInputElement>(null);
   const replaceAllIconsInputRef = useRef<HTMLInputElement>(null);
   const addAssetInputRef = useRef<HTMLInputElement>(null);
+  const activeApkBlobRef = useRef<{ blob: Blob; fileName: string; fileType: string } | null>(null);
+  const didRestoreSessionRef = useRef(false);
 
   const [bundle, setBundle] = useState<ParsedApkBundle | null>(null);
   const [isLoadingApk, setIsLoadingApk] = useState(false);
@@ -267,6 +274,11 @@ export const ApkStudioTab: React.FC<ApkStudioTabProps> = ({
     setGhRuns([]);
     try {
       const parsed = await parseApkFile(file, file.name);
+      activeApkBlobRef.current = {
+        blob: file,
+        fileName: file.name,
+        fileType: file.type || 'application/vnd.android.package-archive',
+      };
       setBundle(parsed);
       setEditedTextFiles({});
       setEditedBinaryFiles({});
@@ -301,10 +313,108 @@ export const ApkStudioTab: React.FC<ApkStudioTabProps> = ({
 
   useEffect(() => {
     if (pendingFile) {
+      didRestoreSessionRef.current = true;
       void loadApkFromFile(pendingFile);
       onConsumePendingFile();
     }
   }, [pendingFile, loadApkFromFile, onConsumePendingFile]);
+
+  // Restore saved APK file, edits, and AI improvements on initial mount if no new file was passed
+  useEffect(() => {
+    if (didRestoreSessionRef.current || pendingFile || bundle) return;
+    didRestoreSessionRef.current = true;
+    let cancelled = false;
+    void (async () => {
+      const saved = await loadApkStudioSession();
+      if (cancelled || !saved || !saved.fileBlob) return;
+      setIsLoadingApk(true);
+      try {
+        const restoredFile = new File([saved.fileBlob], saved.fileName, {
+          type: saved.fileType || 'application/vnd.android.package-archive',
+        });
+        const parsed = await parseApkFile(restoredFile, saved.fileName);
+        if (cancelled) return;
+        activeApkBlobRef.current = {
+          blob: saved.fileBlob,
+          fileName: saved.fileName,
+          fileType: saved.fileType || 'application/vnd.android.package-archive',
+        };
+        setBundle(parsed);
+        setEditedTextFiles(saved.editedTextFiles || {});
+        if (saved.auditPrompt) setAuditPrompt(saved.auditPrompt);
+        if (saved.auditResult) setAuditResult(saved.auditResult);
+        if (saved.lastAuditPrompt) setLastAuditPrompt(saved.lastAuditPrompt);
+        if (Array.isArray(saved.appliedImprovementsList)) {
+          setAppliedImprovementsList(saved.appliedImprovementsList);
+        }
+        if (saved.appliedAndroidTweaks) {
+          setAppliedAndroidTweaks(saved.appliedAndroidTweaks as GithubAndroidBuildTweaks);
+        }
+        setSelectedPath(parsed.webIndexPath || 'AndroidManifest.xml');
+        if (parsed.webRootDir) {
+          setAddFileTargetDir(`${parsed.webRootDir}/`);
+        }
+        setGhBuildMode(parsed.webRootDir ? 'capacitor' : 'sign');
+        const suggestedSlug = (parsed.manifest.appLabel || parsed.fileName.replace(/\.(apk|zip|xapk|apkm)$/i, ''))
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '')
+          .slice(0, 28);
+        setGhNewRepoName(suggestedSlug ? `${suggestedSlug}-apk` : 'tweaked-android-apk');
+      } catch {
+        // ignore corrupt saved blob
+      } finally {
+        if (!cancelled) setIsLoadingApk(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [pendingFile, bundle]);
+
+  // Auto-save active APK session, text tweaks, audit results, and applied improvements
+  useEffect(() => {
+    if (!bundle || !activeApkBlobRef.current) return;
+    const blobInfo = activeApkBlobRef.current;
+    const timer = setTimeout(() => {
+      void saveApkStudioSession({
+        fileName: blobInfo.fileName,
+        fileType: blobInfo.fileType,
+        fileBlob: blobInfo.blob,
+        editedTextFiles,
+        auditPrompt,
+        auditResult,
+        lastAuditPrompt,
+        appliedImprovementsList,
+        appliedAndroidTweaks: appliedAndroidTweaks as Record<string, unknown> | null,
+      });
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [
+    bundle,
+    editedTextFiles,
+    auditPrompt,
+    auditResult,
+    lastAuditPrompt,
+    appliedImprovementsList,
+    appliedAndroidTweaks,
+  ]);
+
+  const handleClearApkSession = () => {
+    activeApkBlobRef.current = null;
+    setBundle(null);
+    setEditedTextFiles({});
+    setEditedBinaryFiles({});
+    setDeletedPaths(new Set());
+    setAuditResult('');
+    setAuditError('');
+    setApplyImprovementsError('');
+    setAppliedAndroidTweaks(null);
+    setAppliedImprovementsList([]);
+    setGhPushResult(null);
+    setExportBanner('');
+    void clearApkStudioSession();
+  };
 
   const allEntries = useMemo(() => {
     if (!bundle) return [];
@@ -1303,6 +1413,18 @@ Rules:
               )}
               <span>{bundle ? 'Load Another .APK' : 'Attach .APK'}</span>
             </button>
+
+            {bundle && (
+              <button
+                type="button"
+                onClick={handleClearApkSession}
+                title="Unload this APK and clear saved edits"
+                className="min-h-[40px] px-3 rounded-xl bg-slate-100 dark:bg-[#1A2129] hover:bg-rose-50 dark:hover:bg-rose-500/15 border border-slate-200/85 dark:border-white/[0.08] text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-300 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Clear</span>
+              </button>
+            )}
 
             {bundle?.webIndexPath && (
               <button

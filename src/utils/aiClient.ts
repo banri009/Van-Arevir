@@ -2,6 +2,8 @@ import {
   AppSettings,
   ChatMessage,
   Conversation,
+  EntertainmentCategory,
+  EntertainmentFeedPayload,
   ExcelMeta,
   InternetImageResult,
   LinkPreviewMeta,
@@ -18,6 +20,7 @@ import {
   standaloneDiscoverPromos,
   standaloneExtractExcel,
   standaloneExtractPdf,
+  standaloneFetchEntertainment,
   standaloneFetchImageData,
   standaloneInspectLink,
   standaloneSearchImages,
@@ -2865,6 +2868,7 @@ export async function testApiEndpoint(params: {
 
 export type PromoPlatform = 'X' | 'Telegram' | 'Discord' | 'Reddit' | 'GitHub' | 'Web';
 export type PromoLanguage = 'ZH' | 'RU' | 'VI' | 'EN';
+export type DiscoveryTrustLevel = 'verified-official' | 'trusted-community' | 'review-carefully';
 
 export interface PromoDiscoveryItem {
   id: string;
@@ -2874,6 +2878,8 @@ export interface PromoDiscoveryItem {
   source: string;
   platform: PromoPlatform;
   language: PromoLanguage;
+  trustLevel?: DiscoveryTrustLevel;
+  trustNote?: string;
   promoCodes: string[];
   detectedBaseUrls: string[];
   redeemUrls: string[];
@@ -2959,3 +2965,27 @@ export async function checkPromoLive(params: {
   }
 }
 
+export async function fetchEntertainmentFeed(params: {
+  category: EntertainmentCategory;
+  subfilter?: string;
+  query?: string;
+  forceRefresh?: boolean;
+}): Promise<EntertainmentFeedPayload> {
+  if (isStandaloneNative()) {
+    return await standaloneFetchEntertainment(params);
+  }
+  try {
+    const res = await postJsonWithWarmupRetry('/api/entertainment', params);
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (res.status === 404 || res.status === 405 || ct.includes('text/html')) {
+      return await standaloneFetchEntertainment(params);
+    }
+    const json = (await res.json()) as EntertainmentFeedPayload & { error?: string };
+    if (!res.ok) {
+      throw new Error(json.error || 'Entertainment feed request failed.');
+    }
+    return json;
+  } catch {
+    return await standaloneFetchEntertainment(params);
+  }
+}

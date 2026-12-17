@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { motion } from 'motion/react';
 import {
   Bot,
+  Clapperboard,
   List,
   Loader2,
   MessageCircle,
@@ -70,6 +70,9 @@ const JanitorMakerTab = lazy(() =>
 const AppBuilderTab = lazy(() =>
   import('./components/AppBuilderTab').then((m) => ({ default: m.AppBuilderTab }))
 );
+const EntertainmentTab = lazy(() =>
+  import('./components/EntertainmentTab').then((m) => ({ default: m.EntertainmentTab }))
+);
 
 const TabLoadingFallback: React.FC = () => (
   <div className="h-full w-full flex items-center justify-center bg-[#F5F6F8] dark:bg-[#0B0E11] text-slate-500 dark:text-slate-400">
@@ -93,6 +96,7 @@ export default function App() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<AppTab>('chat');
+  const [mountedTabs, setMountedTabs] = useState<Set<AppTab>>(() => new Set(['chat']));
   const [pendingAttachments, setPendingAttachments] = useState<MessageAttachment[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
 
@@ -148,6 +152,16 @@ export default function App() {
     }
   }, [settings.themeMode, settings.accentColor]);
 
+  // Keep visited heavy tabs (APK Studio, App Builder, Creator, Entertainment) mounted in background
+  useEffect(() => {
+    setMountedTabs((prev) => {
+      if (prev.has(activeTab)) return prev;
+      const next = new Set(prev);
+      next.add(activeTab);
+      return next;
+    });
+  }, [activeTab]);
+
   // Notify Chibi companion when switching screens
   useEffect(() => {
     const tabLabels: Record<AppTab, string> = {
@@ -156,6 +170,7 @@ export default function App() {
       builder: 'Building an app in App Builder',
       apk: 'Inspecting or editing an APK in APK Studio',
       janitor: 'Creating bots & Bio designs in Creator Studio',
+      entertainment: 'Exploring Entertainment Radar (Music, Movies, Series, Anime, Games)',
       settings: 'Inspecting Settings & API keys',
     };
     setChibiActivity((prev) => ({
@@ -887,6 +902,7 @@ export default function App() {
     setActiveTab('builder');
   }, []);
   const handleOpenJanitorTab = useCallback(() => setActiveTab('janitor'), []);
+  const handleOpenEntertainmentTab = useCallback(() => setActiveTab('entertainment'), []);
   const handleOpenSettingsTab = useCallback(() => setActiveTab('settings'), []);
   const handleToggleSidebar = useCallback(() => setSidebarCollapsed((c) => !c), []);
 
@@ -1044,8 +1060,27 @@ export default function App() {
 
           <button
             type="button"
+            onClick={() => setActiveTab(activeTab === 'entertainment' ? 'chat' : 'entertainment')}
+            className={`w-full min-h-[40px] px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all active:scale-[0.98] ${
+              activeTab === 'entertainment'
+                ? 'bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] text-white shadow-sm'
+                : 'bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-slate-200/90 dark:border-white/[0.08] text-slate-700 dark:text-slate-200 apple-card'
+            }`}
+          >
+            <Clapperboard
+              className={`w-4 h-4 shrink-0 ${
+                activeTab === 'entertainment' ? 'text-white' : 'text-[var(--accent-text)]'
+              }`}
+            />
+            <span className="truncate">
+              {activeTab === 'entertainment' ? 'Back to Chat' : 'Entertainment Radar'}
+            </span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setActiveTab(activeTab === 'settings' ? 'chat' : 'settings')}
-            className={`w-full min-h-[42px] px-3 rounded-xl text-xs font-medium flex items-center justify-center gap-2 transition-all active:scale-[0.98] ${
+            className={`w-full min-h-[40px] px-3 rounded-xl text-xs font-medium flex items-center justify-center gap-2 transition-all active:scale-[0.98] ${
               activeTab === 'settings'
                 ? 'bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] text-white shadow-sm'
                 : 'bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-slate-200/90 dark:border-white/[0.08] text-slate-700 dark:text-slate-200 apple-card'
@@ -1066,14 +1101,63 @@ export default function App() {
           </div>
         )}
 
-        <motion.div
-          key={activeTab}
-          initial={{ opacity: 0.92, y: 4 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-          className="flex-1 min-h-0 min-w-0 w-full overflow-hidden"
-        >
-          {activeTab === 'settings' ? (
+        <div className="flex-1 min-h-0 min-w-0 w-full overflow-hidden relative">
+          {mountedTabs.has('builder') && (
+            <div className={activeTab === 'builder' ? 'h-full w-full' : 'hidden'}>
+              <Suspense fallback={<TabLoadingFallback />}>
+                <AppBuilderTab
+                  key={`builder-${restoreNonce}`}
+                  settings={settings}
+                  onUpdateSettings={handleUpdateSettings}
+                  onOpenModelSheet={handleOpenModelSheet}
+                  onOpenSettings={handleOpenSettingsTab}
+                />
+              </Suspense>
+            </div>
+          )}
+
+          {mountedTabs.has('apk') && (
+            <div className={activeTab === 'apk' ? 'h-full w-full' : 'hidden'}>
+              <Suspense fallback={<TabLoadingFallback />}>
+                <ApkStudioTab
+                  settings={settings}
+                  pendingFile={pendingApkFile}
+                  onConsumePendingFile={() => setPendingApkFile(null)}
+                  onUpdateSettings={handleUpdateSettings}
+                  onOpenSettings={handleOpenSettingsTab}
+                  onOpenModelSheet={handleOpenModelSheet}
+                  onSendWebBundleToBuilder={handleSendApkWebToBuilder}
+                />
+              </Suspense>
+            </div>
+          )}
+
+          {mountedTabs.has('janitor') && (
+            <div className={activeTab === 'janitor' ? 'h-full w-full' : 'hidden'}>
+              <Suspense fallback={<TabLoadingFallback />}>
+                <JanitorMakerTab
+                  key={`janitor-${restoreNonce}`}
+                  settings={settings}
+                  onOpenModelSheet={handleOpenModelSheet}
+                  onOpenSettings={handleOpenSettingsTab}
+                />
+              </Suspense>
+            </div>
+          )}
+
+          {mountedTabs.has('entertainment') && (
+            <div className={activeTab === 'entertainment' ? 'h-full w-full' : 'hidden'}>
+              <Suspense fallback={<TabLoadingFallback />}>
+                <EntertainmentTab
+                  settings={settings}
+                  onOpenModelSheet={handleOpenModelSheet}
+                  onOpenSettings={handleOpenSettingsTab}
+                />
+              </Suspense>
+            </div>
+          )}
+
+          {activeTab === 'settings' && (
             <Suspense fallback={<TabLoadingFallback />}>
               <SettingsTab
                 settings={settings}
@@ -1094,49 +1178,51 @@ export default function App() {
                 onOpenChibiSetup={() => setChibiSetupNonce((n) => n + 1)}
               />
             </Suspense>
-          ) : activeTab === 'builder' ? (
-            <Suspense fallback={<TabLoadingFallback />}>
-              <AppBuilderTab
-                key={`builder-${restoreNonce}`}
-                settings={settings}
-                onUpdateSettings={handleUpdateSettings}
-                onOpenModelSheet={handleOpenModelSheet}
-                onOpenSettings={handleOpenSettingsTab}
-              />
-            </Suspense>
-          ) : activeTab === 'apk' ? (
-            <Suspense fallback={<TabLoadingFallback />}>
-              <ApkStudioTab
-                settings={settings}
-                pendingFile={pendingApkFile}
-                onConsumePendingFile={() => setPendingApkFile(null)}
-                onUpdateSettings={handleUpdateSettings}
-                onOpenSettings={handleOpenSettingsTab}
-                onOpenModelSheet={handleOpenModelSheet}
-                onSendWebBundleToBuilder={handleSendApkWebToBuilder}
-              />
-            </Suspense>
-          ) : activeTab === 'janitor' ? (
-            <Suspense fallback={<TabLoadingFallback />}>
-              <JanitorMakerTab
-                key={`janitor-${restoreNonce}`}
-                settings={settings}
-                onOpenModelSheet={handleOpenModelSheet}
-                onOpenSettings={handleOpenSettingsTab}
-              />
-            </Suspense>
-          ) : activeTab === 'chats' ? (
-            <div className="h-full lg:hidden">
-              <ChatsTab
-                conversations={conversations}
-                activeChatId={activeChatId}
-                onSelectChat={handleSelectChat}
-                onNewChat={handleNewChat}
-                onDeleteChat={handleDeleteChat}
-                onImportConversations={handleImportConversations}
-              />
-            </div>
-          ) : (
+          )}
+
+          {activeTab === 'chats' && (
+            <>
+              <div className="h-full lg:hidden">
+                <ChatsTab
+                  conversations={conversations}
+                  activeChatId={activeChatId}
+                  onSelectChat={handleSelectChat}
+                  onNewChat={handleNewChat}
+                  onDeleteChat={handleDeleteChat}
+                  onImportConversations={handleImportConversations}
+                />
+              </div>
+              <div className="hidden lg:block h-full">
+                <ChatTab
+                  conversation={activeConversation}
+                  settings={settings}
+                  isStreaming={isStreaming}
+                  pendingAttachments={pendingAttachments}
+                  sidebarCollapsed={sidebarCollapsed}
+                  onToggleSidebar={handleToggleSidebar}
+                  onRemovePendingAttachment={handleRemovePendingAttachment}
+                  onAddPendingAttachment={handleAddPendingAttachment}
+                  onSendMessage={handleSendMessage}
+                  onStopStreaming={handleStopStreaming}
+                  onRegenerateLast={handleRegenerateLast}
+                  onEditAndResend={handleEditAndResend}
+                  onForkFromMessage={handleForkFromMessage}
+                  onUpdateSettings={handleUpdateSettings}
+                  onBackToChats={handleBackToChats}
+                  onOpenModelSheet={handleOpenModelSheet}
+                  onOpenAttachSheet={handleOpenAttachSheet}
+                  onOpenExportModal={handleOpenExportModal}
+                  onOpenBuilder={handleOpenBuilderTab}
+                  onOpenApkStudio={() => handleOpenApkStudio()}
+                  onOpenJanitorMaker={handleOpenJanitorTab}
+                  onOpenEntertainment={handleOpenEntertainmentTab}
+                  onOpenSettings={handleOpenSettingsTab}
+                />
+              </div>
+            </>
+          )}
+
+          {activeTab === 'chat' && (
             <ChatTab
               conversation={activeConversation}
               settings={settings}
@@ -1159,39 +1245,11 @@ export default function App() {
               onOpenBuilder={handleOpenBuilderTab}
               onOpenApkStudio={() => handleOpenApkStudio()}
               onOpenJanitorMaker={handleOpenJanitorTab}
+              onOpenEntertainment={handleOpenEntertainmentTab}
               onOpenSettings={handleOpenSettingsTab}
             />
           )}
-
-          {activeTab === 'chats' && (
-            <div className="hidden lg:block h-full">
-              <ChatTab
-                conversation={activeConversation}
-                settings={settings}
-                isStreaming={isStreaming}
-                pendingAttachments={pendingAttachments}
-                sidebarCollapsed={sidebarCollapsed}
-                onToggleSidebar={handleToggleSidebar}
-                onRemovePendingAttachment={handleRemovePendingAttachment}
-                onAddPendingAttachment={handleAddPendingAttachment}
-                onSendMessage={handleSendMessage}
-                onStopStreaming={handleStopStreaming}
-                onRegenerateLast={handleRegenerateLast}
-                onEditAndResend={handleEditAndResend}
-                onForkFromMessage={handleForkFromMessage}
-                onUpdateSettings={handleUpdateSettings}
-                onBackToChats={handleBackToChats}
-                onOpenModelSheet={handleOpenModelSheet}
-                onOpenAttachSheet={handleOpenAttachSheet}
-                onOpenExportModal={handleOpenExportModal}
-                onOpenBuilder={handleOpenBuilderTab}
-                onOpenApkStudio={() => handleOpenApkStudio()}
-                onOpenJanitorMaker={handleOpenJanitorTab}
-                onOpenSettings={handleOpenSettingsTab}
-              />
-            </div>
-          )}
-        </motion.div>
+        </div>
 
         {/* Mobile Bottom Tab Bar — Apple frosted glass style */}
         {activeTab !== 'chat' && (
@@ -1199,79 +1257,92 @@ export default function App() {
             aria-label="Primary navigation"
             className="lg:hidden bg-white/88 dark:bg-[#13181E]/92 backdrop-blur-xl border-t border-slate-200/85 dark:border-white/[0.08] pb-safe shrink-0"
           >
-            <div className="grid grid-cols-6 h-16 items-center">
+            <div className="grid grid-cols-7 h-16 items-center">
               <button
                 type="button"
                 onClick={() => setActiveTab('chat')}
-                className="min-h-[48px] flex flex-col items-center justify-center gap-1 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition-all active:scale-95"
+                className="min-h-[48px] px-0.5 flex flex-col items-center justify-center gap-1 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition-all active:scale-95"
               >
-                <MessageCircle className="w-5 h-5" />
-                <span className="text-[10px] font-medium">Chat</span>
+                <MessageCircle className="w-[18px] h-[18px]" />
+                <span className="text-[9.5px] font-medium truncate max-w-full">Chat</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab('chats')}
-                className={`min-h-[48px] flex flex-col items-center justify-center gap-1 transition-all active:scale-95 ${
+                className={`min-h-[48px] px-0.5 flex flex-col items-center justify-center gap-1 transition-all active:scale-95 ${
                   activeTab === 'chats'
                     ? 'text-[var(--accent-text)] font-semibold'
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
-                <List className="w-5 h-5" />
-                <span className="text-[10px] font-medium">Chats</span>
+                <List className="w-[18px] h-[18px]" />
+                <span className="text-[9.5px] font-medium truncate max-w-full">Chats</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab('builder')}
-                className={`min-h-[48px] flex flex-col items-center justify-center gap-1 transition-all active:scale-95 ${
+                className={`min-h-[48px] px-0.5 flex flex-col items-center justify-center gap-1 transition-all active:scale-95 ${
                   activeTab === 'builder'
                     ? 'text-[var(--accent-text)] font-semibold'
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
-                <Sparkles className="w-5 h-5" />
-                <span className="text-[10px] font-medium">Builder</span>
+                <Sparkles className="w-[18px] h-[18px]" />
+                <span className="text-[9.5px] font-medium truncate max-w-full">Builder</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab('apk')}
-                className={`min-h-[48px] flex flex-col items-center justify-center gap-1 transition-all active:scale-95 ${
+                className={`min-h-[48px] px-0.5 flex flex-col items-center justify-center gap-1 transition-all active:scale-95 ${
                   activeTab === 'apk'
                     ? 'text-[var(--accent-text)] font-semibold'
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
-                <Package className="w-5 h-5" />
-                <span className="text-[10px] font-medium">APK</span>
+                <Package className="w-[18px] h-[18px]" />
+                <span className="text-[9.5px] font-medium truncate max-w-full">APK</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('entertainment')}
+                className={`min-h-[48px] px-0.5 flex flex-col items-center justify-center gap-1 transition-all active:scale-95 ${
+                  activeTab === 'entertainment'
+                    ? 'text-[var(--accent-text)] font-semibold'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                <Clapperboard className="w-[18px] h-[18px]" />
+                <span className="text-[9.5px] font-medium truncate max-w-full">Radar</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab('janitor')}
-                className={`min-h-[48px] flex flex-col items-center justify-center gap-1 transition-all active:scale-95 ${
+                className={`min-h-[48px] px-0.5 flex flex-col items-center justify-center gap-1 transition-all active:scale-95 ${
                   activeTab === 'janitor'
                     ? 'text-[var(--accent-text)] font-semibold'
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
-                <Bot className="w-5 h-5" />
-                <span className="text-[10px] font-medium">Creator</span>
+                <Bot className="w-[18px] h-[18px]" />
+                <span className="text-[9.5px] font-medium truncate max-w-full">Creator</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab('settings')}
-                className={`min-h-[48px] flex flex-col items-center justify-center gap-1 transition-all active:scale-95 ${
+                className={`min-h-[48px] px-0.5 flex flex-col items-center justify-center gap-1 transition-all active:scale-95 ${
                   activeTab === 'settings'
                     ? 'text-[var(--accent-text)] font-semibold'
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
-                <SettingsIcon className="w-5 h-5" />
-                <span className="text-[10px] font-medium">Settings</span>
+                <SettingsIcon className="w-[18px] h-[18px]" />
+                <span className="text-[9.5px] font-medium truncate max-w-full">Settings</span>
               </button>
             </div>
           </nav>
