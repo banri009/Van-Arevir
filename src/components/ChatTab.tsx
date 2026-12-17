@@ -17,6 +17,7 @@ import {
   GitBranch,
   Globe,
   History,
+  Layers,
   MoreHorizontal,
   Package,
   PanelLeftClose,
@@ -1017,7 +1018,7 @@ export const ChatTab: React.FC<ChatTabProps> = memo(
                   size="xs"
                   className="shrink-0"
                 />
-                <span className="hidden md:inline font-display text-sm sm:text-base font-bold tracking-tight whitespace-nowrap text-slate-900 dark:text-white">
+                <span className="hidden md:inline font-display raster-brand text-sm sm:text-base font-bold tracking-tight whitespace-nowrap text-slate-900 dark:text-white">
                   ArevirVan <span className="text-[var(--accent-text)]">AI</span>
                 </span>
               </div>
@@ -1146,6 +1147,24 @@ export const ChatTab: React.FC<ChatTabProps> = memo(
                           <span className="flex-1">Export Chat</span>
                         </button>
                       )}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onUpdateSettings({
+                            rasterWhiteMode: !settings.rasterWhiteMode,
+                          });
+                        }}
+                        className="w-full min-h-[42px] px-3 rounded-xl hover:bg-slate-100 dark:hover:bg-white/[0.06] text-left text-xs font-medium text-slate-800 dark:text-slate-100 flex items-center justify-between gap-2.5 transition-colors"
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <Layers className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
+                          <span>Raster White UI</span>
+                        </span>
+                        <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                          {settings.rasterWhiteMode ? 'ON' : 'OFF'}
+                        </span>
+                      </button>
 
                       <button
                         type="button"

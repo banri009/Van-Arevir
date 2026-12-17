@@ -19,6 +19,7 @@ import {
   FileSpreadsheet,
   Github,
   ImagePlus,
+  Layers,
   Loader2,
   Lock,
   MessageSquareHeart,
@@ -598,6 +599,42 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             onUpdateSettings({ themeMode: checked ? 'light' : 'dark' })
           }
           ariaLabel="Toggle Apple Light Layout"
+        />
+      </div>
+
+      {/* RASTER/27 Editorial White + Dynamic Tab Color Shift + Border Loading */}
+      <div
+        className={`rounded-xl border p-3 flex items-center justify-between gap-3 transition-colors ${
+          settings.rasterWhiteMode
+            ? 'bg-[var(--accent-soft)] border-[var(--accent-border)]'
+            : 'bg-slate-50 dark:bg-[#0B0E11] border-slate-200/80 dark:border-white/[0.08]'
+        }`}
+      >
+        <div className="flex items-start gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-lg bg-white border border-slate-900/20 text-slate-900 flex items-center justify-center shrink-0">
+            <Layers className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs font-bold text-slate-900 dark:text-white raster-brand">
+                RASTER / White Editorial
+              </span>
+              <span className="inline-flex items-center gap-1" aria-hidden="true">
+                <span className="w-2.5 h-2.5 rounded-xs bg-[#155DFC]" />
+                <span className="w-2.5 h-2.5 rounded-xs bg-[#7C3AED]" />
+                <span className="w-2.5 h-2.5 rounded-xs bg-[#059669]" />
+                <span className="w-2.5 h-2.5 rounded-xs bg-[#FACC15]" />
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 leading-snug">
+              Crisp architectural white + 1px hairlines, animated border-loading sweep, and auto-shifting Blue · Purple · Emerald · Yellow colors per tab.
+            </p>
+          </div>
+        </div>
+        <AppleSwitch
+          checked={Boolean(settings.rasterWhiteMode)}
+          onChange={(checked) => onUpdateSettings({ rasterWhiteMode: checked })}
+          ariaLabel="Toggle Raster White Editorial Mode"
         />
       </div>
 

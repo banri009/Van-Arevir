@@ -90,6 +90,7 @@ export interface AppSettings {
   syntaxTheme: SyntaxThemeId;
   themeMode: ThemeMode;
   accentColor: AccentColorId;
+  rasterWhiteMode?: boolean;
   systemPrompt: string;
   globalMemory: string;
   promptPresets: PromptPreset[];

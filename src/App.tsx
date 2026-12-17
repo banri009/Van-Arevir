@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useStat
 import {
   Bot,
   Clapperboard,
+  Layers,
   List,
   Loader2,
   MessageCircle,
@@ -111,6 +112,8 @@ export default function App() {
   const [restoreNonce, setRestoreNonce] = useState(0);
   const [pendingApkFile, setPendingApkFile] = useState<File | null>(null);
   const [screenPrankEffect, setScreenPrankEffect] = useState<'none' | 'shake' | 'tilt'>('none');
+  const [rasterBurst, setRasterBurst] = useState(false);
+  const [tabMorphing, setTabMorphing] = useState(false);
   const [chibiSetupNonce, setChibiSetupNonce] = useState(0);
   const [chibiActivity, setChibiActivity] = useState<{
     activityLabel: string;
@@ -137,9 +140,12 @@ export default function App() {
 
   useEffect(() => {
     const root = document.documentElement;
-    const isLight = settings.themeMode === 'light';
+    const isRaster = Boolean(settings.rasterWhiteMode);
+    const isLight = isRaster || settings.themeMode === 'light';
     root.classList.toggle('dark', !isLight);
     root.dataset.accent = settings.accentColor || 'emerald';
+    root.dataset.design = isRaster ? 'raster' : 'default';
+    root.dataset.tab = activeTab;
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
       const darkHex =
@@ -148,9 +154,22 @@ export default function App() {
           : settings.accentColor === 'doom'
           ? '#080B0A'
           : '#0B0E11';
-      metaTheme.setAttribute('content', isLight ? '#F5F6F8' : darkHex);
+      metaTheme.setAttribute('content', isRaster ? '#FFFFFF' : isLight ? '#F5F6F8' : darkHex);
     }
-  }, [settings.themeMode, settings.accentColor]);
+  }, [settings.themeMode, settings.accentColor, settings.rasterWhiteMode, activeTab]);
+
+  const handleToggleRasterWhite = useCallback(() => {
+    const next = !settings.rasterWhiteMode;
+    setSettings((prev) => {
+      const updated: AppSettings = { ...prev, rasterWhiteMode: next };
+      saveSettings(updated);
+      return updated;
+    });
+    if (next) {
+      setRasterBurst(true);
+      setTimeout(() => setRasterBurst(false), 480);
+    }
+  }, [settings.rasterWhiteMode]);
 
   // Keep visited heavy tabs (APK Studio, App Builder, Creator, Entertainment) mounted in background
   useEffect(() => {
@@ -160,7 +179,12 @@ export default function App() {
       next.add(activeTab);
       return next;
     });
-  }, [activeTab]);
+    if (settings.rasterWhiteMode) {
+      setTabMorphing(true);
+      const t = setTimeout(() => setTabMorphing(false), 540);
+      return () => clearTimeout(t);
+    }
+  }, [activeTab, settings.rasterWhiteMode]);
 
   // Notify Chibi companion when switching screens
   useEffect(() => {
@@ -934,7 +958,7 @@ export default function App() {
       }`}
     >
       {/* Cloak of Doom Subtle Ambient Drape (when Dr. Doom theme is active) */}
-      {settings.accentColor === 'doom' && settings.themeMode !== 'light' && (
+      {!settings.rasterWhiteMode && settings.accentColor === 'doom' && settings.themeMode !== 'light' && (
         <div
           aria-hidden="true"
           className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
@@ -971,7 +995,7 @@ export default function App() {
         <div className="px-4 py-3.5 border-b border-slate-200/80 dark:border-white/[0.06] bg-white/70 dark:bg-transparent backdrop-blur-xl flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <ArevirSmileyAvatar mode={isStreaming ? 'thinking' : 'idle'} size="md" />
-            <span className="font-display text-base font-bold tracking-tight whitespace-nowrap text-slate-900 dark:text-white">
+            <span className="font-display raster-brand text-base font-bold tracking-tight whitespace-nowrap text-slate-900 dark:text-white">
               ArevirVan <span className="text-[var(--accent-text)]">AI</span>
             </span>
           </div>
@@ -1004,7 +1028,7 @@ export default function App() {
               onClick={() => setActiveTab(activeTab === 'builder' ? 'chat' : 'builder')}
               className={`min-h-[42px] px-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] ${
                 activeTab === 'builder'
-                  ? 'bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] text-white shadow-sm'
+                  ? 'bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] text-[var(--accent-on-solid)] shadow-sm'
                   : 'bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-[var(--accent-border)] text-[var(--accent-text)] apple-card'
               }`}
             >
@@ -1017,13 +1041,13 @@ export default function App() {
               onClick={() => setActiveTab(activeTab === 'janitor' ? 'chat' : 'janitor')}
               className={`min-h-[42px] px-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] ${
                 activeTab === 'janitor'
-                  ? 'bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] text-white shadow-sm'
+                  ? 'bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] text-[var(--accent-on-solid)] shadow-sm'
                   : 'bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-slate-200/90 dark:border-white/[0.08] text-slate-700 dark:text-slate-200 apple-card'
               }`}
             >
               <Bot
                 className={`w-3.5 h-3.5 shrink-0 ${
-                  activeTab === 'janitor' ? 'text-white' : 'text-[var(--accent-text)]'
+                  activeTab === 'janitor' ? 'text-[var(--accent-on-solid)]' : 'text-[var(--accent-text)]'
                 }`}
               />
               <span className="truncate">{activeTab === 'janitor' ? 'Back to Chat' : 'Creator'}</span>
@@ -1036,13 +1060,13 @@ export default function App() {
               onClick={() => setActiveTab(activeTab === 'apk' ? 'chat' : 'apk')}
               className={`min-h-[42px] px-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] ${
                 activeTab === 'apk'
-                  ? 'bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] text-white shadow-sm'
+                  ? 'bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] text-[var(--accent-on-solid)] shadow-sm'
                   : 'bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-slate-200/90 dark:border-white/[0.08] text-slate-700 dark:text-slate-200 apple-card'
               }`}
             >
               <Package
                 className={`w-3.5 h-3.5 shrink-0 ${
-                  activeTab === 'apk' ? 'text-white' : 'text-[var(--accent-text)]'
+                  activeTab === 'apk' ? 'text-[var(--accent-on-solid)]' : 'text-[var(--accent-text)]'
                 }`}
               />
               <span className="truncate">{activeTab === 'apk' ? 'Back to Chat' : 'APK Studio'}</span>
@@ -1063,13 +1087,13 @@ export default function App() {
             onClick={() => setActiveTab(activeTab === 'entertainment' ? 'chat' : 'entertainment')}
             className={`w-full min-h-[40px] px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all active:scale-[0.98] ${
               activeTab === 'entertainment'
-                ? 'bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] text-white shadow-sm'
+                ? 'bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] text-[var(--accent-on-solid)] shadow-sm'
                 : 'bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-slate-200/90 dark:border-white/[0.08] text-slate-700 dark:text-slate-200 apple-card'
             }`}
           >
             <Clapperboard
               className={`w-4 h-4 shrink-0 ${
-                activeTab === 'entertainment' ? 'text-white' : 'text-[var(--accent-text)]'
+                activeTab === 'entertainment' ? 'text-[var(--accent-on-solid)]' : 'text-[var(--accent-text)]'
               }`}
             />
             <span className="truncate">
@@ -1077,23 +1101,46 @@ export default function App() {
             </span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab(activeTab === 'settings' ? 'chat' : 'settings')}
-            className={`w-full min-h-[40px] px-3 rounded-xl text-xs font-medium flex items-center justify-center gap-2 transition-all active:scale-[0.98] ${
-              activeTab === 'settings'
-                ? 'bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] text-white shadow-sm'
-                : 'bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-slate-200/90 dark:border-white/[0.08] text-slate-700 dark:text-slate-200 apple-card'
-            }`}
-          >
-            <SettingsIcon className="w-4 h-4" />
-            <span>{activeTab === 'settings' ? 'Back to Chat' : 'Settings & API'}</span>
-          </button>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={handleToggleRasterWhite}
+              title="Toggle Raster Editorial White Mode (Color-shifting + Border Loading)"
+              className={`min-h-[40px] px-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] ${
+                settings.rasterWhiteMode
+                  ? 'bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] text-[var(--accent-on-solid)]'
+                  : 'bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-slate-200/90 dark:border-white/[0.08] text-slate-700 dark:text-slate-200 apple-card'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">
+                {settings.rasterWhiteMode ? 'Raster ON' : 'Raster White'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab(activeTab === 'settings' ? 'chat' : 'settings')}
+              className={`min-h-[40px] px-2.5 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] ${
+                activeTab === 'settings'
+                  ? 'bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] text-[var(--accent-on-solid)] shadow-sm'
+                  : 'bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-slate-200/90 dark:border-white/[0.08] text-slate-700 dark:text-slate-200 apple-card'
+              }`}
+            >
+              <SettingsIcon className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">
+                {activeTab === 'settings' ? 'Back' : 'Settings'}
+              </span>
+            </button>
+          </div>
         </div>
       </aside>
 
       {/* Main Content Area */}
-      <main className="flex-1 flex flex-col min-w-0 w-full overflow-hidden h-full relative">
+      <main className={`flex-1 flex flex-col min-w-0 w-full overflow-hidden h-full relative ${(tabMorphing || rasterBurst) && settings.rasterWhiteMode ? 'raster-border-active' : ''}`}>
+        {settings.rasterWhiteMode && (
+          <div aria-hidden="true" className="raster-edge-rail shrink-0" />
+        )}
         {!isOnline && (
           <div className="bg-amber-500/15 border-b border-amber-500/30 px-4 py-1.5 text-xs text-amber-800 dark:text-amber-200 flex items-center justify-center gap-2">
             <WifiOff className="w-3.5 h-3.5" />

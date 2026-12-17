@@ -3168,28 +3168,201 @@ async function startServer() {
           }
         };
 
-        const [ , , , , intel ] = await Promise.all([
+        const addDaysIso = (d: number) =>
+          new Date(Date.now() + d * 86_400_000).toISOString().slice(0, 10);
+
+        const fetchSeriesNews = async (
+          rssQuery: string,
+          region: SeriesItem['region'],
+          defaultNetwork: string,
+          maxItems = 8
+        ) => {
+          try {
+            const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(
+              rssQuery
+            )}&hl=en-US&gl=US&ceid=US:en`;
+            const r = await fetch(rssUrl, {
+              signal: AbortSignal.timeout(4500),
+              headers: {
+                'User-Agent': BROWSER_FETCH_HEADERS['User-Agent'],
+                Accept: 'application/rss+xml, text/xml',
+              },
+            });
+            if (!r.ok) return;
+            const xml = await readLimitedText(r, 220 * 1024);
+            const items = parseRssXmlItems(xml, defaultNetwork, maxItems);
+            items.forEach((item, idx) => {
+              const titleClean = item.title.replace(/\s+-\s+[^-]+$/, '').trim();
+              const k = `news-${region}-${titleClean.toLowerCase().slice(0, 40)}`;
+              if (seen.has(k)) return;
+              seen.add(k);
+              const lower = titleClean.toLowerCase();
+              const isRumor = /\brumor\b|leak|reportedly|eyes|in talks|speculation/i.test(lower);
+              const isToku = /kamen rider|super sentai|ultraman|tokusatsu/i.test(lower);
+              seriesList.push({
+                id: `tv-news-${region}-${idx}-${Date.now()}`,
+                title: titleClean,
+                region,
+                episodeCode: isRumor ? 'Rumor' : isToku ? 'Tokusatsu' : 'Confirmed',
+                episodeTitle: item.pubDate
+                  ? `${isRumor ? 'Upcoming Rumor' : 'Upcoming / Confirmed'} · ${item.pubDate.slice(0, 16)}`
+                  : isRumor
+                  ? 'Upcoming Series Rumor'
+                  : 'Upcoming / Confirmed Release',
+                network: item.source || defaultNetwork,
+                airDateIso: undefined,
+                statusLabel: isRumor
+                  ? 'Rumor'
+                  : isToku
+                  ? 'Tokusatsu · Upcoming'
+                  : 'Upcoming Confirmed',
+                imageUrl: item.imageUrl,
+                url: item.link,
+                source: item.source || 'News',
+              });
+            });
+          } catch {
+            // ignore
+          }
+        };
+
+        const fetchTokusatsuShows = async (qStr: string) => {
+          try {
+            const r = await fetch(
+              `https://api.tvmaze.com/search/shows?q=${encodeURIComponent(qStr)}`,
+              { signal: AbortSignal.timeout(4500) }
+            );
+            if (!r.ok) return;
+            const matches = (await r.json()) as Array<{
+              show?: {
+                id: number;
+                name?: string;
+                status?: string;
+                premiered?: string;
+                url?: string;
+                image?: { medium?: string; original?: string };
+                network?: { name?: string } | null;
+                webChannel?: { name?: string } | null;
+                _links?: { nextepisode?: { href?: string } };
+              };
+            }>;
+            const candidates = matches
+              .filter((m) => m.show?.name && (m.show.status === 'Running' || m.show._links?.nextepisode?.href))
+              .slice(0, 4);
+
+            await Promise.all(
+              candidates.map(async ({ show }) => {
+                if (!show?.name) return;
+                let epCode = 'Tokusatsu';
+                let epTitle = 'Upcoming / Running Series';
+                let airDateIso: string | undefined;
+                if (show._links?.nextepisode?.href) {
+                  try {
+                    const er = await fetch(show._links.nextepisode.href, {
+                      signal: AbortSignal.timeout(3500),
+                    });
+                    if (er.ok) {
+                      const ep = (await er.json()) as {
+                        season?: number;
+                        number?: number;
+                        name?: string;
+                        airstamp?: string;
+                        airdate?: string;
+                      };
+                      epCode = `S${String(ep.season ?? 1).padStart(2, '0')}E${String(ep.number ?? 1).padStart(2, '0')}`;
+                      epTitle = ep.name || 'Next Episode';
+                      airDateIso = ep.airstamp || ep.airdate;
+                    }
+                  } catch {
+                    // ignore
+                  }
+                }
+                const k = `${show.name.toLowerCase()}-${epCode}`;
+                if (seen.has(k)) return;
+                seen.add(k);
+                seriesList.push({
+                  id: `tv-toku-${show.id}`,
+                  title: show.name,
+                  region: 'JP',
+                  episodeCode: epCode,
+                  episodeTitle: epTitle,
+                  network: show.webChannel?.name || show.network?.name || 'TV Asahi / Toei',
+                  airDateIso,
+                  statusLabel: airDateIso ? 'Tokusatsu · Upcoming' : 'Upcoming Confirmed',
+                  imageUrl: show.image?.medium || show.image?.original,
+                  url: show.url || 'https://www.tvmaze.com/',
+                  source: 'TVmaze Tokusatsu',
+                });
+              })
+            );
+          } catch {
+            // ignore
+          }
+        };
+
+        const [, , , , , , , , , , , , , intel] = await Promise.all([
           fetchTvMaze('https://api.tvmaze.com/schedule?country=KR', 'KR'),
+          fetchTvMaze(`https://api.tvmaze.com/schedule?country=KR&date=${addDaysIso(3)}`, 'KR'),
+          fetchTvMaze(`https://api.tvmaze.com/schedule?country=KR&date=${addDaysIso(7)}`, 'KR'),
           fetchTvMaze('https://api.tvmaze.com/schedule?country=JP', 'JP'),
+          fetchTvMaze(`https://api.tvmaze.com/schedule?country=JP&date=${addDaysIso(3)}`, 'JP'),
+          fetchTvMaze(`https://api.tvmaze.com/schedule?country=JP&date=${addDaysIso(7)}`, 'JP'),
           fetchTvMaze('https://api.tvmaze.com/schedule?country=US', 'US'),
+          fetchTvMaze(`https://api.tvmaze.com/schedule?country=US&date=${addDaysIso(3)}`, 'US'),
           fetchTvMaze('https://api.tvmaze.com/schedule/web', 'Global'),
+          fetchTokusatsuShows('kamen rider'),
+          fetchTokusatsuShows('super sentai'),
+          fetchSeriesNews(
+            query
+              ? `${query} Korean drama K-drama premiere release date confirmed rumor`
+              : '("K-drama" OR "Korean drama") (premiere OR "release date" OR confirmed OR rumor) 2026 OR 2027',
+            'KR',
+            'K-Drama Upcoming',
+            8
+          ),
+          fetchSeriesNews(
+            query
+              ? `${query} Kamen Rider Super Sentai J-drama premiere release date`
+              : '("Kamen Rider" OR "Super Sentai" OR "J-drama" OR "Japanese drama") (new series OR premiere OR release date OR rumor) 2026 OR 2027',
+            'JP',
+            'Tokusatsu / J-Drama',
+            8
+          ),
           fetchIntelHits(
             query
-              ? `${query} Asian Kdrama Jdrama TV series episode release date rumors`
-              : 'upcoming Korean drama Japanese drama US TV series next episode rumors 2026',
+              ? `${query} Asian Kdrama Jdrama Kamen Rider Sentai US TV series release date rumors`
+              : 'upcoming Korean drama Kamen Rider Super Sentai Japanese US TV series premiere date rumors 2026 2027',
             'Series & Drama Intel',
             7
           ),
         ]);
 
+        // Also fetch confirmed upcoming US series premieres
+        await fetchSeriesNews(
+          query
+            ? `${query} TV series season premiere release date confirmed rumor`
+            : '("TV series" OR "new season") ("premiere date" OR "release date" OR confirmed OR "renewal rumor") 2026 OR 2027',
+          'US',
+          'US TV Upcoming',
+          8
+        );
+
         const filtered = seriesList.filter((s) => {
-          if (subfilter !== 'all' && s.region.toLowerCase() !== subfilter.toLowerCase()) {
-            if (!(subfilter === 'asian' && (s.region === 'KR' || s.region === 'JP' || s.region === 'CN'))) {
+          if (subfilter !== 'all') {
+            if (subfilter === 'upcoming') {
+              const futureTs = s.airDateIso ? Date.parse(s.airDateIso) : NaN;
+              const isUpcoming =
+                (!Number.isNaN(futureTs) && futureTs > Date.now() - 3600_000) ||
+                /upcoming|confirmed|tokusatsu|rumor/i.test(s.statusLabel);
+              if (!isUpcoming) return false;
+            } else if (subfilter === 'asian') {
+              if (!(s.region === 'KR' || s.region === 'JP' || s.region === 'CN')) return false;
+            } else if (s.region.toLowerCase() !== subfilter.toLowerCase()) {
               return false;
             }
           }
           if (query) {
-            return `${s.title} ${s.episodeTitle} ${s.network} ${s.region}`
+            return `${s.title} ${s.episodeTitle} ${s.network} ${s.region} ${s.statusLabel}`
               .toLowerCase()
               .includes(query.toLowerCase());
           }
@@ -3199,8 +3372,8 @@ async function startServer() {
         const payload = {
           category: 'series',
           fetchedAt,
-          regionNote: 'Korean, Japanese, American & Global Series with Live Episode Countdowns',
-          series: filtered.slice(0, 96),
+          regionNote: 'Korean, Japanese / Tokusatsu & US Series · Live Countdowns, Upcoming Months & Rumors',
+          series: filtered.slice(0, 120),
           intel,
         };
         entertainmentCache.set(cacheKey, { expiresAt: Date.now() + 240_000, payload });
@@ -3380,62 +3553,110 @@ async function startServer() {
       const classifyKind = (text: string): GameItem['kind'] => {
         const t = text.toLowerCase();
         if (/\brumor\b|\bleak\b|alleged|insider|reportedly|datamine|unannounced/.test(t)) return 'rumor';
-        if (/\bupdate\b|\bpatch\b|\bdlc\b|expansion|version \d|hotfix|firmware|free update/.test(t)) {
+        if (/\bupdate\b|\bpatch\b|patch notes|\bbug fix|\bbug fixes|\bfix(?:es|ed)?\b|\bdlc\b|expansion|version \d|v\d+\.\d+|title update|hotfix|firmware|stability|nerf|buff|balance/.test(t)) {
           return 'update-dlc';
         }
         return 'release';
       };
 
-      const [nintendoXml, ps5Xml, handheldXml, gematsuXml, insiderXml, gamerPower, steamJson, intel] =
-        await Promise.all([
-          fetch('https://www.nintendolife.com/feeds/latest', {
-            signal: AbortSignal.timeout(6500),
-            headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ArevirVan/1.0)' },
-          })
-            .then((r) => (r.ok ? r.text() : ''))
-            .catch(() => ''),
-          fetch('https://www.pushsquare.com/feeds/latest', {
-            signal: AbortSignal.timeout(6500),
-            headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ArevirVan/1.0)' },
-          })
-            .then((r) => (r.ok ? r.text() : ''))
-            .catch(() => ''),
-          fetch('https://steamdeckhq.com/feed/', {
-            signal: AbortSignal.timeout(6500),
-            headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ArevirVan/1.0)' },
-          })
-            .then((r) => (r.ok ? r.text() : ''))
-            .catch(() => ''),
-          fetch('https://www.gematsu.com/feed', {
-            signal: AbortSignal.timeout(6500),
-            headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ArevirVan/1.0)' },
-          })
-            .then((r) => (r.ok ? r.text() : ''))
-            .catch(() => ''),
-          fetch('https://insider-gaming.com/feed/', {
-            signal: AbortSignal.timeout(6500),
-            headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ArevirVan/1.0)' },
-          })
-            .then((r) => (r.ok ? r.text() : ''))
-            .catch(() => ''),
-          fetch('https://www.gamerpower.com/api/giveaways', {
-            signal: AbortSignal.timeout(6000),
-          })
-            .then((r) => (r.ok ? r.json() : []))
-            .catch(() => []),
-          fetch('https://store.steampowered.com/api/featuredcategories?cc=us', {
-            signal: AbortSignal.timeout(6000),
-          })
-            .then((r) => (r.ok ? r.json() : null))
-            .catch(() => null),
-          fetchIntelHits(
+      const detectPlatform = (text: string): GameItem['platform'] => {
+        const lower = text.toLowerCase();
+        if (/switch 2|nintendo switch|\bswitch\b/.test(lower)) return 'Switch / Switch 2';
+        if (/steam deck|rog ally|legion go|handheld/.test(lower)) return 'Handheld';
+        if (/\bps5\b|playstation 5|playstation/.test(lower)) return 'PS5';
+        if (/\bpc\b|\bsteam\b|windows|epic games|nvidia|amd/.test(lower)) return 'PC';
+        return 'Multi';
+      };
+
+      const [
+        nintendoXml,
+        ps5Xml,
+        handheldXml,
+        gematsuXml,
+        insiderXml,
+        updateCrazyXml,
+        dsoXml,
+        patchNewsXml,
+        gamerPower,
+        steamJson,
+        intel,
+      ] = await Promise.all([
+        fetch('https://www.nintendolife.com/feeds/latest', {
+          signal: AbortSignal.timeout(6000),
+          headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ArevirVan/1.0)' },
+        })
+          .then((r) => (r.ok ? r.text() : ''))
+          .catch(() => ''),
+        fetch('https://www.pushsquare.com/feeds/latest', {
+          signal: AbortSignal.timeout(6000),
+          headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ArevirVan/1.0)' },
+        })
+          .then((r) => (r.ok ? r.text() : ''))
+          .catch(() => ''),
+        fetch('https://steamdeckhq.com/feed/', {
+          signal: AbortSignal.timeout(6000),
+          headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ArevirVan/1.0)' },
+        })
+          .then((r) => (r.ok ? r.text() : ''))
+          .catch(() => ''),
+        fetch('https://www.gematsu.com/feed', {
+          signal: AbortSignal.timeout(6000),
+          headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ArevirVan/1.0)' },
+        })
+          .then((r) => (r.ok ? r.text() : ''))
+          .catch(() => ''),
+        fetch('https://insider-gaming.com/feed/', {
+          signal: AbortSignal.timeout(6000),
+          headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ArevirVan/1.0)' },
+        })
+          .then((r) => (r.ok ? r.text() : ''))
+          .catch(() => ''),
+        fetch('https://updatecrazy.com/feed/', {
+          signal: AbortSignal.timeout(6000),
+          headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ArevirVan/1.0)' },
+        })
+          .then((r) => (r.ok ? r.text() : ''))
+          .catch(() => ''),
+        fetch('https://www.dsogaming.com/feed/', {
+          signal: AbortSignal.timeout(6000),
+          headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ArevirVan/1.0)' },
+        })
+          .then((r) => (r.ok ? r.text() : ''))
+          .catch(() => ''),
+        fetch(
+          `https://news.google.com/rss/search?q=${encodeURIComponent(
             query
-              ? `${query} Switch 2 PS5 PC handheld gaming DLC update rumor`
-              : 'Nintendo Switch 2 PS5 Steam Deck ROG Ally upcoming games DLC updates rumors 2026',
-            'Gaming Leaks & Updates',
-            7
-          ),
-        ]);
+              ? `${query} patch notes OR hotfix OR bug fixes OR update`
+              : '"patch notes" OR "hotfix" OR "bug fixes" OR "title update" (PS5 OR "Switch 2" OR Nintendo OR Steam OR PC OR "Steam Deck")'
+          )}&hl=en-US&gl=US&ceid=US:en`,
+          {
+            signal: AbortSignal.timeout(4500),
+            headers: {
+              'User-Agent': BROWSER_FETCH_HEADERS['User-Agent'],
+              Accept: 'application/rss+xml, text/xml',
+            },
+          }
+        )
+          .then((r) => (r.ok ? readLimitedText(r, 220 * 1024) : ''))
+          .catch(() => ''),
+        fetch('https://www.gamerpower.com/api/giveaways', {
+          signal: AbortSignal.timeout(6000),
+        })
+          .then((r) => (r.ok ? r.json() : []))
+          .catch(() => []),
+        fetch('https://store.steampowered.com/api/featuredcategories?cc=us', {
+          signal: AbortSignal.timeout(6000),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null),
+        fetchIntelHits(
+          query
+            ? `${query} Switch 2 PS5 PC handheld patch notes DLC update rumor`
+            : 'Nintendo Switch 2 PS5 Steam Deck PC game patch notes bug fixes DLC rumors 2026',
+          'Gaming Leaks & Patches',
+          7
+        ),
+      ]);
 
       parseRssXmlItems(nintendoXml, 'Nintendo Life', 10).forEach((item, idx) => {
         pushGame({
@@ -3505,23 +3726,62 @@ async function startServer() {
 
       parseRssXmlItems(gematsuXml, 'Gematsu', 10).forEach((item, idx) => {
         const lower = `${item.title} ${item.description}`.toLowerCase();
-        const plat: GameItem['platform'] = /switch 2|switch/.test(lower)
-          ? 'Switch / Switch 2'
-          : /ps5/.test(lower)
-          ? 'PS5'
-          : /\bpc\b|steam/.test(lower)
-          ? 'PC'
-          : 'Multi';
         pushGame({
           id: `gem-${idx}`,
           title: item.title,
-          platform: plat,
+          platform: detectPlatform(lower),
           kind: classifyKind(lower),
           dateHint: item.pubDate ? item.pubDate.slice(0, 16) : 'Recent',
           summary: item.description || 'Multi-platform game release & DLC announcement.',
           imageUrl: item.imageUrl,
           url: item.link,
           source: 'Gematsu',
+        });
+      });
+
+      parseRssXmlItems(updateCrazyXml, 'UpdateCrazy Patch Notes', 14).forEach((item, idx) => {
+        const combined = `${item.title} ${item.description}`;
+        pushGame({
+          id: `uc-${idx}`,
+          title: item.title,
+          platform: detectPlatform(combined),
+          kind: 'update-dlc',
+          dateHint: item.pubDate ? item.pubDate.slice(0, 16) : 'Patch Notes',
+          summary: item.description || 'Official game update & bug-fix patch notes.',
+          imageUrl: item.imageUrl,
+          url: item.link,
+          source: 'UpdateCrazy Patches',
+        });
+      });
+
+      parseRssXmlItems(dsoXml, 'DSOGaming PC', 10).forEach((item, idx) => {
+        const combined = `${item.title} ${item.description}`;
+        pushGame({
+          id: `dso-${idx}`,
+          title: item.title,
+          platform: 'PC',
+          kind: classifyKind(combined),
+          dateHint: item.pubDate ? item.pubDate.slice(0, 16) : 'Recent',
+          summary: item.description || 'PC patch notes, bug fixes & performance update.',
+          imageUrl: item.imageUrl,
+          url: item.link,
+          source: 'DSOGaming (PC)',
+        });
+      });
+
+      parseRssXmlItems(patchNewsXml, 'Patch Tracker', 14).forEach((item, idx) => {
+        const titleClean = item.title.replace(/\s+-\s+[^-]+$/, '').trim();
+        const combined = `${titleClean} ${item.description}`;
+        pushGame({
+          id: `gnp-${idx}`,
+          title: titleClean,
+          platform: detectPlatform(combined),
+          kind: 'update-dlc',
+          dateHint: item.pubDate ? item.pubDate.slice(0, 16) : 'Latest Patch',
+          summary: item.description || 'Cross-platform game update, hotfix & bug fixes.',
+          imageUrl: item.imageUrl,
+          url: item.link,
+          source: item.source || 'Patch Tracker',
         });
       });
 
@@ -3602,8 +3862,8 @@ async function startServer() {
       const payload = {
         category: 'games',
         fetchedAt,
-        regionNote: 'Switch / Switch 2 · PC · PS5 · Handheld Gaming · Updates, DLC & Rumors',
-        games: filteredGames.slice(0, 90),
+        regionNote: 'Switch / Switch 2 · PC · PS5 · Handheld · Bug-Fix Patches, DLC & Rumors',
+        games: filteredGames.slice(0, 120),
         intel,
       };
       entertainmentCache.set(cacheKey, { expiresAt: Date.now() + 240_000, payload });

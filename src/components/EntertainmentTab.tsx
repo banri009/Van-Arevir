@@ -39,7 +39,7 @@ const SECTION_TABS: Array<{
   label: string;
   Icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { id: 'music', label: 'PH Top 100', Icon: Music2 },
+  { id: 'music', label: 'Spotify PH Top 100', Icon: Music2 },
   { id: 'movies', label: 'Movies', Icon: Film },
   { id: 'series', label: 'TV Series', Icon: Tv },
   { id: 'anime', label: 'Anime', Icon: Clapperboard },
@@ -60,9 +60,10 @@ const SUBFILTERS: Record<EntertainmentCategory, Array<{ id: string; label: strin
   ],
   series: [
     { id: 'all', label: 'All Regions' },
+    { id: 'upcoming', label: 'Upcoming / Confirmed' },
     { id: 'asian', label: 'Asian (KR / JP)' },
     { id: 'kr', label: 'Korean' },
-    { id: 'jp', label: 'Japanese' },
+    { id: 'jp', label: 'Japanese / Tokusatsu' },
     { id: 'us', label: 'American' },
   ],
   anime: [
@@ -190,7 +191,7 @@ export const EntertainmentTab: React.FC<EntertainmentTabProps> = ({
   const [searchInput, setSearchInput] = useState('');
   const [activeQuery, setActiveQuery] = useState('');
 
-  const [feedsByCat, setFeedsByCat] = useState<Partial<Record<EntertainmentCategory, EntertainmentFeedPayload>>>({});
+  const [feedsByKey, setFeedsByKey] = useState<Record<string, EntertainmentFeedPayload>>({});
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -212,6 +213,14 @@ export const EntertainmentTab: React.FC<EntertainmentTabProps> = ({
     const timer = setInterval(() => setNowMs(Date.now()), 30_000);
     return () => clearInterval(timer);
   }, []);
+
+  // Sync Entertainment sub-category to root dataset so Raster Editorial Mode shifts colors (Blue/Purple/Emerald/Yellow)
+  useEffect(() => {
+    document.documentElement.dataset.subtab = category;
+    return () => {
+      delete document.documentElement.dataset.subtab;
+    };
+  }, [category]);
 
   const loadFeed = useCallback(
     async (
@@ -235,7 +244,7 @@ export const EntertainmentTab: React.FC<EntertainmentTabProps> = ({
           forceRefresh,
         });
         loadedKeyTimeRef.current[cacheKey] = Date.now();
-        setFeedsByCat((prev) => ({ ...prev, [targetCat]: data }));
+        setFeedsByKey((prev) => ({ ...prev, [cacheKey]: data }));
       } catch (err) {
         setErrorMsg(
           err instanceof Error ? err.message : 'Could not load live entertainment feed.'
@@ -270,7 +279,7 @@ export const EntertainmentTab: React.FC<EntertainmentTabProps> = ({
               forceRefresh: false,
             });
             loadedKeyTimeRef.current[key] = Date.now();
-            setFeedsByCat((prev) => (prev[cat] ? prev : { ...prev, [cat]: data }));
+            setFeedsByKey((prev) => (prev[key] ? prev : { ...prev, [key]: data }));
           } catch {
             // ignore background warm failure
           }
@@ -283,9 +292,13 @@ export const EntertainmentTab: React.FC<EntertainmentTabProps> = ({
   const handleSelectCategory = (nextCat: EntertainmentCategory) => {
     setCategory(nextCat);
     setSubfilter('all');
+    setSearchInput('');
+    setActiveQuery('');
   };
 
-  const currentFeed = feedsByCat[category];
+  const activeFeedKey = `${category}::${activeQuery.trim().toLowerCase()}`;
+  const fallbackFeedKey = `${category}::`;
+  const currentFeed = feedsByKey[activeFeedKey] || (!activeQuery ? feedsByKey[fallbackFeedKey] : undefined);
 
   const runIntelligentScout = async (customPrompt?: string, categoryHint?: EntertainmentCategory) => {
     const q = (customPrompt ?? scoutPrompt).trim();
@@ -440,6 +453,13 @@ RULES:
     let list = currentFeed?.series || [];
     if (subfilter !== 'all') {
       list = list.filter((s) => {
+        if (subfilter === 'upcoming') {
+          const ts = s.airDateIso ? Date.parse(s.airDateIso) : NaN;
+          return (
+            (!Number.isNaN(ts) && ts > Date.now() - 3600_000) ||
+            /upcoming|confirmed|tokusatsu|rumor/i.test(s.statusLabel)
+          );
+        }
         if (subfilter === 'asian') {
           return s.region === 'KR' || s.region === 'JP' || s.region === 'CN';
         }
@@ -448,7 +468,7 @@ RULES:
     }
     if (liveQuery) {
       list = list.filter((s) =>
-        `${s.title} ${s.episodeTitle} ${s.network} ${s.region}`
+        `${s.title} ${s.episodeTitle} ${s.network} ${s.region} ${s.statusLabel}`
           .toLowerCase()
           .includes(liveQuery)
       );
@@ -501,11 +521,11 @@ RULES:
                 <Disc3 className="w-5 h-5 text-[var(--accent-text)]" />
               </div>
               <div className="min-w-0">
-                <h1 className="font-display text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white truncate">
+                <h1 className="font-display raster-brand text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white truncate">
                   Entertainment Radar
                 </h1>
                 <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                  PH Top 100 · Clean HD Movies · Asian &amp; US Series · Anime Countdowns · Switch 2 / PC / PS5 / Handheld
+                  Spotify PH Top 100 Music · Clean HD Movies · Asian &amp; US Series · Anime Countdowns · Switch 2 / PC / PS5 / Handheld
                 </p>
               </div>
             </div>
@@ -544,7 +564,7 @@ RULES:
 
           {/* Primary Category Switcher + Live Filter Input */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-[#0B0E11] border border-slate-200/80 dark:border-white/[0.06] overflow-x-auto no-scrollbar">
+            <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-[#0B0E11] border border-slate-200/80 dark:border-white/[0.06]">
               {SECTION_TABS.map(({ id, label, Icon }) => {
                 const active = category === id;
                 return (
@@ -552,7 +572,7 @@ RULES:
                     key={id}
                     type="button"
                     onClick={() => handleSelectCategory(id)}
-                    className={`min-h-[38px] px-3.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                    className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
                       active
                         ? 'bg-[var(--accent-solid)] text-[var(--accent-on-solid)] shadow-xs'
                         : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
@@ -577,8 +597,14 @@ RULES:
                 <input
                   type="text"
                   value={searchInput}
-                  onChange={(e) => setSearchInput(e.target.value)}
-                  placeholder={`Filter ${category} or ask AI Scout...`}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setSearchInput(nextVal);
+                    if (nextVal.trim() === '' && activeQuery !== '') {
+                      setActiveQuery('');
+                    }
+                  }}
+                  placeholder={`Filter ${category === 'music' ? 'Spotify PH Top 100' : category} or search web...`}
                   className="w-full bg-transparent text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
                 />
                 {(searchInput || activeQuery) && (
@@ -588,6 +614,7 @@ RULES:
                       setSearchInput('');
                       setActiveQuery('');
                     }}
+                    aria-label="Clear search"
                     className="text-slate-400 hover:text-slate-700 dark:hover:text-white"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -780,19 +807,25 @@ RULES:
               <span>Fetching live {category} charts, release dates, countdowns &amp; news...</span>
             </div>
           ) : (
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+            <div key={category} className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
               {/* Primary Content Column (8 cols on XL) */}
               <div className="xl:col-span-8 space-y-3">
                 {/* 1. MUSIC: PH SPOTIFY TOP 100 */}
                 {category === 'music' && (
                   <div className="rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/90 dark:border-white/[0.08] overflow-hidden">
-                    <div className="px-4 py-3 border-b border-slate-200/80 dark:border-white/[0.06] flex items-center justify-between">
+                    <div className="px-4 py-3 border-b border-slate-200/80 dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
                       <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
-                        Philippines Top 100 Songs ({filteredMusic.length})
+                        Philippines Spotify Top 100 Music ({filteredMusic.length})
                       </h2>
-                      <span className="text-xs text-slate-500 dark:text-slate-400">
-                        Daily Chart · Tap song to open or Scout
-                      </span>
+                      <a
+                        href="https://open.spotify.com/playlist/37i9dQZEVXbNBz9cRCSFkY"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs font-medium text-[var(--accent-text)] hover:underline inline-flex items-center gap-1"
+                      >
+                        <span>Spotify PH Daily Chart</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
                     </div>
                     {filteredMusic.length === 0 ? (
                       <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
@@ -979,10 +1012,14 @@ RULES:
                                   <span className="font-semibold text-[var(--accent-text)]">
                                     {show.region} · {show.network}
                                   </span>
-                                  {countdown && (
+                                  {countdown ? (
                                     <span className="font-mono tabular-nums text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1 shrink-0">
                                       <CalendarClock className="w-3 h-3" />
                                       {countdown}
+                                    </span>
+                                  ) : (
+                                    <span className="font-mono text-[11px] font-semibold text-amber-600 dark:text-amber-400 shrink-0">
+                                      {show.statusLabel}
                                     </span>
                                   )}
                                 </div>
@@ -1123,8 +1160,21 @@ RULES:
                 {category === 'games' && (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     {filteredGames.length === 0 ? (
-                      <div className="md:col-span-2 rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/85 dark:border-white/[0.08] p-8 text-center text-xs text-slate-500 dark:text-slate-400">
-                        No game updates matched this filter.
+                      <div className="md:col-span-2 rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/85 dark:border-white/[0.08] p-8 text-center text-xs text-slate-500 dark:text-slate-400 space-y-2">
+                        <div>No game releases or updates matched this filter.</div>
+                        {(subfilter !== 'all' || searchInput || activeQuery) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSubfilter('all');
+                              setSearchInput('');
+                              setActiveQuery('');
+                            }}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-[#1A2129] text-[var(--accent-text)] font-semibold"
+                          >
+                            Clear filters
+                          </button>
+                        )}
                       </div>
                     ) : (
                       filteredGames.map((game) => {

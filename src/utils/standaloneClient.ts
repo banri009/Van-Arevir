@@ -2749,16 +2749,117 @@ export async function standaloneFetchEntertainment(params: {
         // ignore
       }
     };
-    const [, , , , intel] = await Promise.all([
+    const addDays = (d: number) => new Date(Date.now() + d * 86_400_000).toISOString().slice(0, 10);
+    const fetchSeriesNews = async (rssQuery: string, region: EntertainmentSeriesItem['region'], defNet: string) => {
+      try {
+        const r = await nativeRequestToResponse({
+          url: `https://news.google.com/rss/search?q=${encodeURIComponent(rssQuery)}&hl=en-US&gl=US&ceid=US:en`,
+          method: 'GET',
+          timeoutMs: 4500,
+        });
+        if (!r.ok) return;
+        const items = parseRssDomClient(await r.text(), defNet, 8);
+        items.forEach((item, idx) => {
+          const cleanTitle = item.title.replace(/\s+-\s+[^-]+$/, '').trim();
+          const k = `news-${region}-${cleanTitle.toLowerCase().slice(0, 40)}`;
+          if (seen.has(k)) return;
+          seen.add(k);
+          const isRumor = /\brumor\b|leak|reportedly|eyes|in talks/i.test(cleanTitle);
+          const isToku = /kamen rider|super sentai|ultraman|tokusatsu/i.test(cleanTitle);
+          seriesList.push({
+            id: `tv-news-${region}-${idx}-${fetchedAt}`,
+            title: cleanTitle,
+            region,
+            episodeCode: isRumor ? 'Rumor' : isToku ? 'Tokusatsu' : 'Confirmed',
+            episodeTitle: item.pubDate ? `${isRumor ? 'Rumored' : 'Upcoming'} · ${item.pubDate.slice(0, 16)}` : 'Upcoming / Confirmed',
+            network: item.source || defNet,
+            airDateIso: undefined,
+            statusLabel: isRumor ? 'Rumor' : isToku ? 'Tokusatsu · Upcoming' : 'Upcoming Confirmed',
+            imageUrl: item.imageUrl,
+            url: item.link,
+            source: item.source || 'News',
+          });
+        });
+      } catch {
+        // ignore
+      }
+    };
+    const fetchToku = async (qStr: string) => {
+      try {
+        const r = await nativeRequestToResponse({
+          url: `https://api.tvmaze.com/search/shows?q=${encodeURIComponent(qStr)}`,
+          method: 'GET',
+          timeoutMs: 4500,
+        });
+        if (!r.ok) return;
+        const matches = (await r.json()) as Array<{ show?: { id: number; name?: string; status?: string; url?: string; image?: { medium?: string }; network?: { name?: string } | null; _links?: { nextepisode?: { href?: string } } } }>;
+        for (const { show } of matches.filter((m) => m.show?.name && (m.show.status === 'Running' || m.show._links?.nextepisode?.href)).slice(0, 4)) {
+          if (!show?.name) continue;
+          let epCode = 'Tokusatsu';
+          let epTitle = 'Upcoming / Running Series';
+          let airDateIso: string | undefined;
+          if (show._links?.nextepisode?.href) {
+            try {
+              const er = await nativeRequestToResponse({ url: show._links.nextepisode.href, method: 'GET', timeoutMs: 3500 });
+              if (er.ok) {
+                const ep = (await er.json()) as { season?: number; number?: number; name?: string; airstamp?: string; airdate?: string };
+                epCode = `S${String(ep.season ?? 1).padStart(2, '0')}E${String(ep.number ?? 1).padStart(2, '0')}`;
+                epTitle = ep.name || 'Next Episode';
+                airDateIso = ep.airstamp || ep.airdate;
+              }
+            } catch {
+              // ignore
+            }
+          }
+          const k = `${show.name.toLowerCase()}-${epCode}`;
+          if (seen.has(k)) continue;
+          seen.add(k);
+          seriesList.push({
+            id: `tv-toku-${show.id}`,
+            title: show.name,
+            region: 'JP',
+            episodeCode: epCode,
+            episodeTitle: epTitle,
+            network: show.network?.name || 'TV Asahi / Toei',
+            airDateIso,
+            statusLabel: airDateIso ? 'Tokusatsu · Upcoming' : 'Upcoming Confirmed',
+            imageUrl: show.image?.medium,
+            url: show.url || 'https://www.tvmaze.com/',
+            source: 'TVmaze Tokusatsu',
+          });
+        }
+      } catch {
+        // ignore
+      }
+    };
+
+    const [, , , , , , , , , , , , intel] = await Promise.all([
       fetchMaze('https://api.tvmaze.com/schedule?country=KR', 'KR'),
+      fetchMaze(`https://api.tvmaze.com/schedule?country=KR&date=${addDays(3)}`, 'KR'),
+      fetchMaze(`https://api.tvmaze.com/schedule?country=KR&date=${addDays(7)}`, 'KR'),
       fetchMaze('https://api.tvmaze.com/schedule?country=JP', 'JP'),
+      fetchMaze(`https://api.tvmaze.com/schedule?country=JP&date=${addDays(3)}`, 'JP'),
       fetchMaze('https://api.tvmaze.com/schedule?country=US', 'US'),
+      fetchMaze(`https://api.tvmaze.com/schedule?country=US&date=${addDays(3)}`, 'US'),
       fetchMaze('https://api.tvmaze.com/schedule/web', 'Global'),
-      fetchIntel(query ? `${query} Kdrama Jdrama TV series episode rumors` : 'upcoming Korean drama Japanese drama US TV series rumors 2026', 'Series & Drama Intel'),
+      fetchToku('kamen rider'),
+      fetchToku('super sentai'),
+      fetchSeriesNews('("K-drama" OR "Korean drama") (premiere OR "release date" OR confirmed OR rumor) 2026 OR 2027', 'KR', 'K-Drama Upcoming'),
+      fetchSeriesNews('("Kamen Rider" OR "Super Sentai" OR "J-drama") (new series OR premiere OR release date OR rumor) 2026 OR 2027', 'JP', 'Tokusatsu / J-Drama'),
+      fetchIntel(query ? `${query} Kdrama Kamen Rider Sentai TV series rumors` : 'upcoming Korean drama Kamen Rider Super Sentai US TV series premiere rumors 2026', 'Series & Drama Intel'),
     ]);
+    await fetchSeriesNews('("TV series" OR "new season") ("premiere date" OR "release date" OR confirmed) 2026 OR 2027', 'US', 'US TV Upcoming');
+
     const filtered = seriesList.filter((s) => {
-      if (subfilter !== 'all' && s.region.toLowerCase() !== subfilter.toLowerCase()) {
-        if (!(subfilter === 'asian' && (s.region === 'KR' || s.region === 'JP' || s.region === 'CN'))) return false;
+      if (subfilter !== 'all') {
+        if (subfilter === 'upcoming') {
+          const ts = s.airDateIso ? Date.parse(s.airDateIso) : NaN;
+          if (!((!Number.isNaN(ts) && ts > Date.now() - 3600_000) || /upcoming|confirmed|tokusatsu|rumor/i.test(s.statusLabel))) return false;
+        } else if (subfilter === 'asian') {
+          if (!(s.region === 'KR' || s.region === 'JP' || s.region === 'CN')) return false;
+        } else if (s.region.toLowerCase() !== subfilter.toLowerCase()) {
+          return false;
+        }
       }
       if (query) return `${s.title} ${s.episodeTitle} ${s.network}`.toLowerCase().includes(query.toLowerCase());
       return true;
@@ -2766,8 +2867,8 @@ export async function standaloneFetchEntertainment(params: {
     return {
       category: 'series',
       fetchedAt,
-      regionNote: 'Korean, Japanese, American & Global Series with Live Episode Countdowns',
-      series: filtered.slice(0, 96),
+      regionNote: 'Korean, Japanese / Tokusatsu & US Series · Live Countdowns, Upcoming Months & Rumors',
+      series: filtered.slice(0, 120),
       intel,
     };
   }
@@ -2889,17 +2990,32 @@ export async function standaloneFetchEntertainment(params: {
   const classifyKind = (txt: string): EntertainmentGameItem['kind'] => {
     const l = txt.toLowerCase();
     if (/\brumor\b|\bleak\b|alleged|insider|datamine/.test(l)) return 'rumor';
-    if (/\bupdate\b|\bpatch\b|\bdlc\b|expansion|hotfix|firmware/.test(l)) return 'update-dlc';
+    if (/\bupdate\b|\bpatch\b|patch notes|\bbug fix|\bfix(?:es|ed)?\b|\bdlc\b|expansion|version \d|v\d+\.\d+|title update|hotfix|firmware|stability|nerf|buff/.test(l)) return 'update-dlc';
     return 'release';
   };
-  const [nlXml, psXml, hhXml, gemXml, igXml, gpJson, intel] = await Promise.all([
+  const detectPlat = (txt: string): EntertainmentGameItem['platform'] => {
+    const l = txt.toLowerCase();
+    if (/switch 2|nintendo switch|\bswitch\b/.test(l)) return 'Switch / Switch 2';
+    if (/steam deck|rog ally|legion go|handheld/.test(l)) return 'Handheld';
+    if (/\bps5\b|playstation 5|playstation/.test(l)) return 'PS5';
+    if (/\bpc\b|\bsteam\b|windows|epic games/.test(l)) return 'PC';
+    return 'Multi';
+  };
+  const [nlXml, psXml, hhXml, gemXml, igXml, ucXml, dsoXml, patchNewsXml, gpJson, intel] = await Promise.all([
     nativeRequestToResponse({ url: 'https://www.nintendolife.com/feeds/latest', method: 'GET', timeoutMs: 6000 }).then((r) => (r.ok ? r.text() : '')).catch(() => ''),
     nativeRequestToResponse({ url: 'https://www.pushsquare.com/feeds/latest', method: 'GET', timeoutMs: 6000 }).then((r) => (r.ok ? r.text() : '')).catch(() => ''),
     nativeRequestToResponse({ url: 'https://steamdeckhq.com/feed/', method: 'GET', timeoutMs: 6000 }).then((r) => (r.ok ? r.text() : '')).catch(() => ''),
     nativeRequestToResponse({ url: 'https://www.gematsu.com/feed', method: 'GET', timeoutMs: 6000 }).then((r) => (r.ok ? r.text() : '')).catch(() => ''),
     nativeRequestToResponse({ url: 'https://insider-gaming.com/feed/', method: 'GET', timeoutMs: 6000 }).then((r) => (r.ok ? r.text() : '')).catch(() => ''),
+    nativeRequestToResponse({ url: 'https://updatecrazy.com/feed/', method: 'GET', timeoutMs: 6000 }).then((r) => (r.ok ? r.text() : '')).catch(() => ''),
+    nativeRequestToResponse({ url: 'https://www.dsogaming.com/feed/', method: 'GET', timeoutMs: 6000 }).then((r) => (r.ok ? r.text() : '')).catch(() => ''),
+    nativeRequestToResponse({
+      url: `https://news.google.com/rss/search?q=${encodeURIComponent('"patch notes" OR "hotfix" OR "bug fixes" OR "title update" (PS5 OR "Switch 2" OR Nintendo OR Steam OR PC)')}&hl=en-US&gl=US&ceid=US:en`,
+      method: 'GET',
+      timeoutMs: 4500,
+    }).then((r) => (r.ok ? r.text() : '')).catch(() => ''),
     nativeRequestToResponse({ url: 'https://www.gamerpower.com/api/giveaways', method: 'GET', timeoutMs: 6000 }).then((r) => (r.ok ? r.json() : [])).catch(() => []),
-    fetchIntel(query ? `${query} Switch 2 PS5 PC handheld DLC update rumor` : 'Switch 2 PS5 Steam Deck ROG Ally upcoming games DLC rumors 2026', 'Gaming Leaks & Updates'),
+    fetchIntel(query ? `${query} Switch 2 PS5 PC handheld DLC patch notes rumor` : 'Switch 2 PS5 Steam Deck PC game patch notes bug fixes DLC rumors 2026', 'Gaming Leaks & Patches'),
   ]);
 
   parseRssDomClient(nlXml, 'Nintendo Life', 10).forEach((i, idx) =>
@@ -2912,11 +3028,21 @@ export async function standaloneFetchEntertainment(params: {
     pushG({ id: `hh-${idx}`, title: i.title, platform: 'Handheld', kind: classifyKind(`${i.title} ${i.description}`), dateHint: i.pubDate.slice(0, 16) || 'Recent', summary: i.description, imageUrl: i.imageUrl, url: i.link, source: 'SteamDeckHQ' })
   );
   parseRssDomClient(igXml, 'Insider Gaming', 10).forEach((i, idx) =>
-    pushG({ id: `ig-${idx}`, title: i.title, platform: /switch 2|nintendo/i.test(i.title) ? 'Switch / Switch 2' : /ps5/i.test(i.title) ? 'PS5' : /handheld|steam deck|rog ally/i.test(i.title) ? 'Handheld' : 'Multi', kind: /update|patch|dlc/i.test(i.title) ? 'update-dlc' : 'rumor', dateHint: i.pubDate.slice(0, 16) || 'Recent', summary: i.description, imageUrl: i.imageUrl, url: i.link, source: 'Insider Gaming' })
+    pushG({ id: `ig-${idx}`, title: i.title, platform: detectPlat(i.title), kind: /update|patch|dlc/i.test(i.title) ? 'update-dlc' : 'rumor', dateHint: i.pubDate.slice(0, 16) || 'Recent', summary: i.description, imageUrl: i.imageUrl, url: i.link, source: 'Insider Gaming' })
   );
   parseRssDomClient(gemXml, 'Gematsu', 10).forEach((i, idx) =>
-    pushG({ id: `gem-${idx}`, title: i.title, platform: /switch/i.test(i.title) ? 'Switch / Switch 2' : /ps5/i.test(i.title) ? 'PS5' : /\bpc\b|steam/i.test(i.title) ? 'PC' : 'Multi', kind: classifyKind(`${i.title} ${i.description}`), dateHint: i.pubDate.slice(0, 16) || 'Recent', summary: i.description, imageUrl: i.imageUrl, url: i.link, source: 'Gematsu' })
+    pushG({ id: `gem-${idx}`, title: i.title, platform: detectPlat(i.title), kind: classifyKind(`${i.title} ${i.description}`), dateHint: i.pubDate.slice(0, 16) || 'Recent', summary: i.description, imageUrl: i.imageUrl, url: i.link, source: 'Gematsu' })
   );
+  parseRssDomClient(ucXml, 'UpdateCrazy Patches', 14).forEach((i, idx) =>
+    pushG({ id: `uc-${idx}`, title: i.title, platform: detectPlat(`${i.title} ${i.description}`), kind: 'update-dlc', dateHint: i.pubDate.slice(0, 16) || 'Patch Notes', summary: i.description, imageUrl: i.imageUrl, url: i.link, source: 'UpdateCrazy Patches' })
+  );
+  parseRssDomClient(dsoXml, 'DSOGaming (PC)', 10).forEach((i, idx) =>
+    pushG({ id: `dso-${idx}`, title: i.title, platform: 'PC', kind: classifyKind(`${i.title} ${i.description}`), dateHint: i.pubDate.slice(0, 16) || 'Recent', summary: i.description, imageUrl: i.imageUrl, url: i.link, source: 'DSOGaming (PC)' })
+  );
+  parseRssDomClient(patchNewsXml, 'Patch Tracker', 14).forEach((i, idx) => {
+    const tClean = i.title.replace(/\s+-\s+[^-]+$/, '').trim();
+    pushG({ id: `gnp-${idx}`, title: tClean, platform: detectPlat(`${tClean} ${i.description}`), kind: 'update-dlc', dateHint: i.pubDate.slice(0, 16) || 'Latest Patch', summary: i.description, imageUrl: i.imageUrl, url: i.link, source: i.source || 'Patch Tracker' });
+  });
   if (Array.isArray(gpJson)) {
     (gpJson as Array<{ id?: number; title?: string; worth?: string; platforms?: string; open_giveaway_url?: string; thumbnail?: string; description?: string; end_date?: string }>)
       .slice(0, 8)
@@ -2936,23 +3062,11 @@ export async function standaloneFetchEntertainment(params: {
       });
   }
 
-  const filteredG = games.filter((g) => {
-    if (subfilter === 'switch' && g.platform !== 'Switch / Switch 2') return false;
-    if (subfilter === 'pc' && g.platform !== 'PC') return false;
-    if (subfilter === 'ps5' && g.platform !== 'PS5') return false;
-    if (subfilter === 'handheld' && g.platform !== 'Handheld') return false;
-    if (subfilter === 'updates' && g.kind !== 'update-dlc') return false;
-    if (subfilter === 'rumors' && g.kind !== 'rumor') return false;
-    if (subfilter === 'freebies' && g.kind !== 'freebie') return false;
-    if (query) return `${g.title} ${g.summary} ${g.platform}`.toLowerCase().includes(query.toLowerCase());
-    return true;
-  });
-
   return {
     category: 'games',
     fetchedAt,
-    regionNote: 'Switch / Switch 2 · PC · PS5 · Handheld Gaming · Updates, DLC & Rumors',
-    games: filteredG.slice(0, 90),
+    regionNote: 'Switch / Switch 2 · PC · PS5 · Handheld · Bug-Fix Patches, DLC & Rumors',
+    games: games.slice(0, 120),
     intel,
   };
 }
