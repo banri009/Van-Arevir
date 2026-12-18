@@ -63,6 +63,7 @@ import { loadBuilderProjects, saveBuilderProjects } from '../utils/storage';
 import { SYNTAX_THEMES } from '../utils/syntaxThemes';
 import { ArevirSmileyAvatar } from './ArevirSmileyAvatar';
 import { AppleSwitch } from './AppleSwitch';
+import { FrostSkatersOverlay } from './FrostSkatersOverlay';
 
 interface AppBuilderTabProps {
   settings: AppSettings;
@@ -1848,7 +1849,8 @@ User request: ${m.content}`;
 
       {/* Prompt Input */}
       <div className="px-3 pb-3 pt-1 pb-safe bg-white/85 dark:bg-[#0B0E11]/92 backdrop-blur-xl shrink-0">
-        <div className="flex items-end gap-2 rounded-2xl bg-slate-50 dark:bg-[#13181E] border border-slate-200/90 dark:border-white/[0.1] p-1.5 focus-within:border-[var(--accent-border)] transition-colors">
+        <div className="frost-input-shell flex items-end gap-2 rounded-2xl bg-slate-50 dark:bg-[#13181E] border border-slate-200/90 dark:border-white/[0.1] p-1.5 focus-within:border-[var(--accent-border)] transition-colors">
+          <FrostSkatersOverlay />
           <textarea
             rows={2}
             value={promptInput}

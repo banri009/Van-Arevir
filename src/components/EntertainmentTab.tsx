@@ -27,6 +27,7 @@ import {
   sendChatRequest,
 } from '../utils/aiClient';
 import { MarkdownRenderer } from './MarkdownRenderer';
+import { FrostSkatersOverlay } from './FrostSkatersOverlay';
 
 interface EntertainmentTabProps {
   settings: AppSettings;
@@ -592,7 +593,8 @@ RULES:
               }}
               className="flex items-center gap-2 flex-1 md:max-w-md"
             >
-              <div className="flex-1 flex items-center gap-2 rounded-xl bg-slate-100 dark:bg-[#0B0E11] border border-slate-200/85 dark:border-white/[0.08] px-3 min-h-[40px]">
+              <div className="frost-input-shell flex-1 flex items-center gap-2 rounded-xl bg-slate-100 dark:bg-[#0B0E11] border border-slate-200/85 dark:border-white/[0.08] px-3 min-h-[40px]">
+                <FrostSkatersOverlay compact />
                 <Search className="w-4 h-4 text-slate-400 shrink-0" />
                 <input
                   type="text"
@@ -671,19 +673,22 @@ RULES:
               </div>
 
               <div className="flex flex-col sm:flex-row gap-2">
-                <input
-                  type="text"
-                  value={scoutPrompt}
-                  onChange={(e) => setScoutPrompt(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      void runIntelligentScout();
-                    }
-                  }}
-                  placeholder="Ask anything (e.g. 'Does Kraven or Sonic 3 have a Clean HD Blu-ray copy yet?', 'Switch 2 rumors today', 'Solo Leveling next episode')..."
-                  className="flex-1 min-h-[44px] rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200/85 dark:border-white/[0.08] px-3.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-[var(--accent-border)]"
-                />
+                <div className="frost-input-shell flex-1 min-h-[44px] rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200/85 dark:border-white/[0.08] px-3.5 flex items-center focus-within:border-[var(--accent-border)]">
+                  <FrostSkatersOverlay compact />
+                  <input
+                    type="text"
+                    value={scoutPrompt}
+                    onChange={(e) => setScoutPrompt(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        void runIntelligentScout();
+                      }
+                    }}
+                    placeholder="Ask anything (e.g. 'Does Kraven or Sonic 3 have a Clean HD Blu-ray copy yet?', 'Switch 2 rumors today', 'Solo Leveling next episode')..."
+                    className="w-full bg-transparent text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
+                  />
+                </div>
                 {scoutRunning ? (
                   <button
                     type="button"

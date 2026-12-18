@@ -21,6 +21,7 @@ import {
   estimateTokens,
   getShortModelName,
 } from '../utils/aiClient';
+import { FrostSkatersOverlay } from './FrostSkatersOverlay';
 
 export interface ExternalDraft {
   text: string;
@@ -652,7 +653,8 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
           </div>
 
           {/* Input Pill Bar */}
-          <div className="flex items-end gap-1.5 rounded-[26px] bg-white dark:bg-[#13181E] border border-slate-200/90 dark:border-white/[0.1] p-1.5 shadow-[0_8px_28px_rgba(15,23,42,0.08)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.42)] focus-within:border-[var(--accent-border)] transition-all apple-card">
+          <div className="frost-input-shell flex items-end gap-1.5 rounded-[26px] bg-white dark:bg-[#13181E] border border-slate-200/90 dark:border-white/[0.1] p-1.5 shadow-[0_8px_28px_rgba(15,23,42,0.08)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.42)] focus-within:border-[var(--accent-border)] transition-all apple-card">
+            <FrostSkatersOverlay />
             <button
               type="button"
               onClick={onOpenAttachSheet}

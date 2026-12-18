@@ -91,6 +91,7 @@ export interface AppSettings {
   themeMode: ThemeMode;
   accentColor: AccentColorId;
   rasterWhiteMode?: boolean;
+  frostSkatersMode?: boolean;
   systemPrompt: string;
   globalMemory: string;
   promptPresets: PromptPreset[];

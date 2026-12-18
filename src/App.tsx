@@ -145,6 +145,7 @@ export default function App() {
     root.classList.toggle('dark', !isLight);
     root.dataset.accent = settings.accentColor || 'emerald';
     root.dataset.design = isRaster ? 'raster' : 'default';
+    root.dataset.frost = settings.frostSkatersMode ? 'on' : 'off';
     root.dataset.tab = activeTab;
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
@@ -156,7 +157,7 @@ export default function App() {
           : '#0B0E11';
       metaTheme.setAttribute('content', isRaster ? '#FFFFFF' : isLight ? '#F5F6F8' : darkHex);
     }
-  }, [settings.themeMode, settings.accentColor, settings.rasterWhiteMode, activeTab]);
+  }, [settings.themeMode, settings.accentColor, settings.rasterWhiteMode, settings.frostSkatersMode, activeTab]);
 
   const handleToggleRasterWhite = useCallback(() => {
     const next = !settings.rasterWhiteMode;

@@ -702,6 +702,122 @@
   animation: raster-border-sweep 2.8s linear infinite;
 }
 
+/* =========================================================
+   WINTER FROST & ICE SKATERS INPUT / SEARCH BAR THEME
+   ========================================================= */
+@keyframes frost-creep-cycle {
+  0% {
+    opacity: 0.22;
+    transform: scale(1.06);
+    filter: blur(0.4px);
+  }
+  45% {
+    opacity: 0.88;
+    transform: scale(1);
+    filter: blur(0px);
+  }
+  75% {
+    opacity: 0.96;
+    transform: scale(0.985);
+    filter: blur(0px);
+  }
+  100% {
+    opacity: 0.22;
+    transform: scale(1.06);
+    filter: blur(0.4px);
+  }
+}
+
+@keyframes frost-glint-sweep {
+  0% {
+    background-position: -150% 0%;
+  }
+  100% {
+    background-position: 250% 0%;
+  }
+}
+
+:root[data-frost="on"] .frost-input-shell {
+  position: relative !important;
+  overflow: hidden !important;
+  background: linear-gradient(
+    135deg,
+    rgba(224, 242, 254, 0.9) 0%,
+    rgba(186, 230, 253, 0.78) 50%,
+    rgba(224, 247, 255, 0.92) 100%
+  ) !important;
+  border-color: rgba(56, 189, 248, 0.62) !important;
+  box-shadow:
+    inset 0 0 18px rgba(255, 255, 255, 0.75),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 6px 22px rgba(14, 116, 144, 0.14) !important;
+  backdrop-filter: blur(12px);
+}
+
+:root[data-frost="on"] .frost-input-shell > :not([data-frost-layer]) {
+  position: relative;
+  z-index: 2;
+}
+
+:root.dark[data-frost="on"] .frost-input-shell {
+  background: linear-gradient(
+    135deg,
+    rgba(15, 42, 74, 0.84) 0%,
+    rgba(30, 74, 118, 0.74) 50%,
+    rgba(12, 34, 62, 0.88) 100%
+  ) !important;
+  border-color: rgba(186, 230, 253, 0.56) !important;
+  box-shadow:
+    inset 0 0 22px rgba(186, 230, 253, 0.24),
+    inset 0 1px 0 rgba(224, 242, 254, 0.35),
+    0 8px 26px rgba(2, 132, 199, 0.24) !important;
+}
+
+:root.dark[data-frost="on"] .frost-input-shell input,
+:root.dark[data-frost="on"] .frost-input-shell textarea {
+  color: #f8fafc !important;
+  text-shadow: 0 1px 3px rgba(7, 20, 38, 0.85);
+}
+
+:root.dark[data-frost="on"] .frost-input-shell input::placeholder,
+:root.dark[data-frost="on"] .frost-input-shell textarea::placeholder {
+  color: rgba(224, 242, 254, 0.78) !important;
+}
+
+:root[data-frost="on"]:not(.dark) .frost-input-shell input,
+:root[data-frost="on"]:not(.dark) .frost-input-shell textarea {
+  color: #0c2340 !important;
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.85);
+}
+
+:root[data-frost="on"]:not(.dark) .frost-input-shell input::placeholder,
+:root[data-frost="on"]:not(.dark) .frost-input-shell textarea::placeholder {
+  color: rgba(15, 52, 96, 0.65) !important;
+}
+
+.frost-creep-rim {
+  background:
+    radial-gradient(ellipse at 0% 0%, rgba(224, 247, 255, 0.58) 0%, transparent 42%),
+    radial-gradient(ellipse at 100% 0%, rgba(224, 247, 255, 0.55) 0%, transparent 40%),
+    radial-gradient(ellipse at 0% 100%, rgba(186, 230, 253, 0.5) 0%, transparent 42%),
+    radial-gradient(ellipse at 100% 100%, rgba(224, 247, 255, 0.58) 0%, transparent 44%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, transparent 24%, transparent 76%, rgba(224, 242, 254, 0.22) 100%);
+  animation: frost-creep-cycle 16s ease-in-out infinite;
+  transform-origin: center;
+}
+
+.frost-ice-sheen {
+  background: linear-gradient(
+    110deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.22) 45%,
+    rgba(224, 242, 254, 0.32) 50%,
+    transparent 75%
+  );
+  background-size: 220% 100%;
+  animation: frost-glint-sweep 9s linear infinite;
+}
+
 /* Reduced motion support */
 @media (prefers-reduced-motion: reduce) {
   *,

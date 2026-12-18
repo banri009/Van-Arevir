@@ -27,6 +27,7 @@ import {
   Settings,
   Share,
   Smartphone,
+  Snowflake,
   Sparkles,
   Volume2,
   VolumeX,
@@ -1163,6 +1164,24 @@ export const ChatTab: React.FC<ChatTabProps> = memo(
                         </span>
                         <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
                           {settings.rasterWhiteMode ? 'ON' : 'OFF'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onUpdateSettings({
+                            frostSkatersMode: !settings.frostSkatersMode,
+                          });
+                        }}
+                        className="w-full min-h-[42px] px-3 rounded-xl hover:bg-slate-100 dark:hover:bg-white/[0.06] text-left text-xs font-medium text-slate-800 dark:text-slate-100 flex items-center justify-between gap-2.5 transition-colors"
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <Snowflake className="w-4 h-4 text-sky-500 dark:text-sky-300 shrink-0" />
+                          <span>Frost &amp; Skaters</span>
+                        </span>
+                        <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                          {settings.frostSkatersMode ? 'ON' : 'OFF'}
                         </span>
                       </button>
 

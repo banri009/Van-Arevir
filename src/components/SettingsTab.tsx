@@ -28,7 +28,9 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Share2,
   Smartphone,
+  Snowflake,
   Sparkles,
   Sun,
   Ticket,
@@ -73,7 +75,9 @@ import {
 import { copyTextToClipboard } from '../utils/clipboard';
 import {
   exportAllConversationsAsJson,
-  exportFullAppBackupAsJson,
+  SavedBackupResult,
+  saveFullAppBackupWithFallbacks,
+  shareBackupJsonFile,
 } from '../utils/exportUtils';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import {
@@ -83,6 +87,7 @@ import {
 } from './ApiDiscoveryModal';
 import { AppleSwitch } from './AppleSwitch';
 import { ChibiCharacterSvg } from './ChibiCharacterSvg';
+import { FrostSkatersOverlay } from './FrostSkatersOverlay';
 
 type SettingsSubTab = 'settings' | 'memory' | 'customize';
 
@@ -179,6 +184,11 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const [backupError, setBackupError] = useState('');
   const [backupStatus, setBackupStatus] = useState('');
   const [isRestoringBackup, setIsRestoringBackup] = useState(false);
+  const [isSavingBackup, setIsSavingBackup] = useState(false);
+  const [lastSavedBackup, setLastSavedBackup] = useState<SavedBackupResult | null>(null);
+  const [copiedBackupJson, setCopiedBackupJson] = useState(false);
+  const [pasteRestoreOpen, setPasteRestoreOpen] = useState(false);
+  const [pasteRestoreText, setPasteRestoreText] = useState('');
   const backupFileRef = React.useRef<HTMLInputElement>(null);
 
   const [newPresetName, setNewPresetName] = useState('');
@@ -486,17 +496,37 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
         <button
           type="button"
+          disabled={isSavingBackup}
           onClick={() => {
-            exportFullAppBackupAsJson(conversations, settings);
-            setBackupError('');
-            setBackupStatus('Downloaded full app backup (.json). Keep this file private—it includes your API keys & tokens.');
+            void (async () => {
+              setIsSavingBackup(true);
+              setBackupError('');
+              setBackupStatus('');
+              try {
+                const res = await saveFullAppBackupWithFallbacks(conversations, settings);
+                if (res.status === 'cancelled') {
+                  setIsSavingBackup(false);
+                  return;
+                }
+                setLastSavedBackup(res);
+                setBackupStatus(
+                  `${res.filename} (${res.sizeLabel}) — ${res.locationHint} Keep this file private; it includes your API keys & tokens.`
+                );
+              } catch (err) {
+                setBackupError(
+                  err instanceof Error ? err.message : 'Could not build full backup JSON.'
+                );
+              } finally {
+                setIsSavingBackup(false);
+              }
+            })();
           }}
-          className="min-h-[44px] px-3.5 rounded-xl bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
+          className="min-h-[44px] px-3.5 rounded-xl bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
         >
-          <Download className="w-4 h-4 shrink-0" />
+          {isSavingBackup ? <Loader2 className="w-4 h-4 animate-spin shrink-0" /> : <Download className="w-4 h-4 shrink-0" />}
           <span>Save Full Backup (.json)</span>
         </button>
 
@@ -506,9 +536,66 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           className="min-h-[44px] px-3.5 rounded-xl bg-slate-100 dark:bg-[#1A2129] hover:bg-slate-200 dark:hover:bg-[#232D38] border border-slate-200/90 dark:border-white/[0.1] text-xs font-semibold text-slate-900 dark:text-white flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
         >
           <Upload className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
-          <span>Restore from Backup File</span>
+          <span>Restore from File</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setPasteRestoreOpen((v) => !v);
+            setBackupError('');
+          }}
+          className="min-h-[44px] px-3.5 rounded-xl bg-slate-100 dark:bg-[#1A2129] hover:bg-slate-200 dark:hover:bg-[#232D38] border border-slate-200/90 dark:border-white/[0.1] text-xs font-semibold text-slate-900 dark:text-white flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
+        >
+          <ClipboardPaste className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
+          <span>Paste Backup JSON</span>
         </button>
       </div>
+
+      {pasteRestoreOpen && (
+        <div className="rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200/80 dark:border-white/[0.08] p-3 space-y-2">
+          <div className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+            Paste copied backup JSON text below if your device file picker cannot locate the file:
+          </div>
+          <textarea
+            rows={4}
+            value={pasteRestoreText}
+            onChange={(e) => setPasteRestoreText(e.target.value)}
+            placeholder='{"app":"ArevirVan Ai App","backupType":"full-backup",...}'
+            className="w-full rounded-lg bg-white dark:bg-[#13181E] border border-slate-200 dark:border-white/[0.08] p-2.5 text-xs font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[var(--accent-border)]"
+          />
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setPasteRestoreOpen(false);
+                setPasteRestoreText('');
+              }}
+              className="min-h-[34px] px-3 rounded-lg bg-slate-200 dark:bg-white/[0.08] text-xs text-slate-700 dark:text-slate-300"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={!pasteRestoreText.trim()}
+              onClick={() => {
+                setBackupError('');
+                try {
+                  const parsed = parseFullBackupJson(pasteRestoreText.trim());
+                  setPendingBackup(parsed);
+                  setPasteRestoreOpen(false);
+                  setPasteRestoreText('');
+                } catch (err) {
+                  setBackupError(err instanceof Error ? err.message : 'Invalid backup JSON text.');
+                }
+              }}
+              className="min-h-[34px] px-3.5 rounded-lg bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] disabled:opacity-40 text-xs font-semibold text-white"
+            >
+              Verify JSON
+            </button>
+          </div>
+        </div>
+      )}
 
       {backupError && (
         <div className="rounded-xl bg-rose-500/12 border border-rose-500/30 px-3 py-2 text-xs text-rose-700 dark:text-rose-200 flex items-start gap-2">
@@ -518,9 +605,81 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       )}
 
       {backupStatus && (
-        <div className="rounded-xl bg-emerald-500/12 border border-emerald-500/30 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-200 flex items-start gap-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-          <span>{backupStatus}</span>
+        <div
+          className={`rounded-xl border px-3 py-2.5 text-xs space-y-2.5 ${
+            lastSavedBackup?.status === 'needs-share-or-copy'
+              ? 'bg-amber-500/12 border-amber-500/35 text-amber-800 dark:text-amber-200'
+              : 'bg-emerald-500/12 border-emerald-500/30 text-emerald-700 dark:text-emerald-200'
+          }`}
+        >
+          <div className="flex items-start gap-2">
+            {lastSavedBackup?.status === 'needs-share-or-copy' ? (
+              <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+            )}
+            <span className="leading-relaxed">{backupStatus}</span>
+          </div>
+
+          {lastSavedBackup && (
+            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+              <a
+                href={lastSavedBackup.downloadUrl}
+                download={lastSavedBackup.filename}
+                className="min-h-[34px] px-3 rounded-lg bg-white/90 dark:bg-[#13181E] border border-slate-300/80 dark:border-white/[0.14] text-slate-900 dark:text-white text-[11px] font-semibold inline-flex items-center gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+                <span>Save File Link</span>
+              </a>
+
+              <button
+                type="button"
+                onClick={() => {
+                  void (async () => {
+                    const shareOutcome = await shareBackupJsonFile(
+                      lastSavedBackup.jsonText,
+                      lastSavedBackup.filename
+                    );
+                    if (shareOutcome === 'unsupported') {
+                      const ok = await copyTextToClipboard(lastSavedBackup.jsonText);
+                      if (ok) {
+                        setCopiedBackupJson(true);
+                        setTimeout(() => setCopiedBackupJson(false), 2000);
+                      }
+                      setBackupStatus(
+                        'Android Share Sheet unavailable here — backup JSON copied to clipboard instead.'
+                      );
+                    }
+                  })();
+                }}
+                className="min-h-[34px] px-3 rounded-lg bg-[var(--accent-solid)] text-white text-[11px] font-semibold inline-flex items-center gap-1.5"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                <span>Share / Save to Files</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  void (async () => {
+                    const ok = await copyTextToClipboard(lastSavedBackup.jsonText);
+                    if (ok) {
+                      setCopiedBackupJson(true);
+                      setTimeout(() => setCopiedBackupJson(false), 2000);
+                    }
+                  })();
+                }}
+                className="min-h-[34px] px-3 rounded-lg bg-white/90 dark:bg-[#13181E] border border-slate-300/80 dark:border-white/[0.14] text-slate-900 dark:text-white text-[11px] font-semibold inline-flex items-center gap-1.5"
+              >
+                {copiedBackupJson ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-500" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+                )}
+                <span>{copiedBackupJson ? 'Copied JSON' : 'Copy JSON'}</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -635,6 +794,34 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           checked={Boolean(settings.rasterWhiteMode)}
           onChange={(checked) => onUpdateSettings({ rasterWhiteMode: checked })}
           ariaLabel="Toggle Raster White Editorial Mode"
+        />
+      </div>
+
+      {/* Winter Frost & Pixel Ice Skaters on Search & Type Bars */}
+      <div
+        className={`rounded-xl border p-3 flex items-center justify-between gap-3 transition-colors ${
+          settings.frostSkatersMode
+            ? 'bg-sky-500/10 border-sky-400/45'
+            : 'bg-slate-50 dark:bg-[#0B0E11] border-slate-200/80 dark:border-white/[0.08]'
+        }`}
+      >
+        <div className="flex items-start gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-lg bg-sky-500/15 border border-sky-400/35 text-sky-500 dark:text-sky-300 flex items-center justify-center shrink-0">
+            <Snowflake className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-xs font-bold text-slate-900 dark:text-white">
+              Winter Frost &amp; Ice Skaters
+            </div>
+            <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 leading-snug">
+              Slowly freezes icy frost crystals onto search &amp; type bars while tiny pixel skaters glide and carve trails across them.
+            </p>
+          </div>
+        </div>
+        <AppleSwitch
+          checked={Boolean(settings.frostSkatersMode)}
+          onChange={(checked) => onUpdateSettings({ frostSkatersMode: checked })}
+          ariaLabel="Toggle Winter Frost and Ice Skaters on search and type bars"
         />
       </div>
 
@@ -1337,7 +1524,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                           )}
                         </div>
                         {settings.scannedModels.length > 5 && (
-                          <div className="flex items-center gap-1.5 rounded-lg bg-white dark:bg-[#0B0E11] border border-slate-200 dark:border-white/[0.08] px-2.5 h-8 w-36 sm:w-44">
+                          <div className="frost-input-shell flex items-center gap-1.5 rounded-lg bg-white dark:bg-[#0B0E11] border border-slate-200 dark:border-white/[0.08] px-2.5 h-8 w-36 sm:w-44">
+                            <FrostSkatersOverlay compact />
                             <Search className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
                             <input
                               type="text"

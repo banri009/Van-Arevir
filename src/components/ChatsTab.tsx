@@ -15,6 +15,7 @@ import {
   exportConversationAsText,
 } from '../utils/exportUtils';
 import { ArevirSmileyAvatar } from './ArevirSmileyAvatar';
+import { FrostSkatersOverlay } from './FrostSkatersOverlay';
 
 interface ChatsTabProps {
   conversations: Conversation[];
@@ -173,7 +174,8 @@ export const ChatsTab: React.FC<ChatsTabProps> = ({
 
       {/* Search Bar */}
       <div className="px-4 pt-3 pb-2">
-        <div className="flex items-center gap-2.5 rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/90 dark:border-white/[0.08] px-3.5 min-h-[46px] focus-within:border-[var(--accent-border)] transition-colors apple-card">
+        <div className="frost-input-shell flex items-center gap-2.5 rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/90 dark:border-white/[0.08] px-3.5 min-h-[46px] focus-within:border-[var(--accent-border)] transition-colors apple-card">
+          <FrostSkatersOverlay compact />
           <Search className="w-4 h-4 text-slate-400 shrink-0" />
           <input
             type="text"

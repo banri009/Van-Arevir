@@ -1,16 +1,44 @@
+import { Capacitor } from '@capacitor/core';
 import JSZip from 'jszip';
 import { AppSettings, Conversation } from '../types/chat';
 import { createFullAppBackup } from './storage';
 
-function triggerDownload(blob: Blob, filename: string): void {
+declare global {
+  interface Window {
+    ArevirAndroidBackup?: {
+      saveFileToDownloads: (filename: string, mimeType: string, base64Data: string) => string;
+    };
+  }
+}
+
+function formatByteSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function stringToBase64Utf8(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+function triggerDownload(blob: Blob, filename: string): string {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
+  a.rel = 'noopener';
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  // Keep URL alive long enough for slow mobile download managers or manual re-tap
+  setTimeout(() => URL.revokeObjectURL(url), 180_000);
+  return url;
 }
 
 function safeSlug(text: string): string {
@@ -56,16 +84,194 @@ export function exportAllConversationsAsJson(conversations: Conversation[]): voi
   );
 }
 
+export interface SavedBackupResult {
+  status: 'saved-android' | 'saved-picker' | 'triggered-download' | 'needs-share-or-copy' | 'cancelled';
+  filename: string;
+  sizeLabel: string;
+  jsonText: string;
+  downloadUrl: string;
+  locationHint: string;
+  isEmbeddedIframe: boolean;
+  isNativeApk: boolean;
+}
+
 export function exportFullAppBackupAsJson(
   conversations: Conversation[],
   settings: AppSettings
 ): void {
   const backup = createFullAppBackup(conversations, settings);
   const json = JSON.stringify(backup, null, 2);
+  const filename = `arevirvan-full-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  if (window.ArevirAndroidBackup?.saveFileToDownloads) {
+    window.ArevirAndroidBackup.saveFileToDownloads(
+      filename,
+      'application/json',
+      stringToBase64Utf8(json)
+    );
+    return;
+  }
   triggerDownload(
     new Blob([json], { type: 'application/json;charset=utf-8' }),
-    `arevirvan-full-backup-${new Date().toISOString().slice(0, 10)}.json`
+    filename
   );
+}
+
+export async function saveFullAppBackupWithFallbacks(
+  conversations: Conversation[],
+  settings: AppSettings
+): Promise<SavedBackupResult> {
+  const backup = createFullAppBackup(conversations, settings);
+  const jsonText = JSON.stringify(backup, null, 2);
+  const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8' });
+  const filename = `arevirvan-full-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  const sizeLabel = formatByteSize(blob.size);
+  const downloadUrl = URL.createObjectURL(blob);
+  setTimeout(() => URL.revokeObjectURL(downloadUrl), 300_000);
+
+  const isEmbeddedIframe = (() => {
+    try {
+      return window.self !== window.top;
+    } catch {
+      return true;
+    }
+  })();
+  const isNativeApk = Capacitor.isNativePlatform();
+
+  // 1. Compiled Android APK native MediaStore Downloads bridge
+  if (window.ArevirAndroidBackup?.saveFileToDownloads) {
+    try {
+      const savedPath = window.ArevirAndroidBackup.saveFileToDownloads(
+        filename,
+        'application/json',
+        stringToBase64Utf8(jsonText)
+      );
+      if (savedPath && !savedPath.startsWith('ERROR:')) {
+        return {
+          status: 'saved-android',
+          filename,
+          sizeLabel,
+          jsonText,
+          downloadUrl,
+          locationHint: savedPath || `Downloads/${filename}`,
+          isEmbeddedIframe,
+          isNativeApk,
+        };
+      }
+    } catch {
+      // fall through to browser/share fallbacks
+    }
+  }
+
+  // 2. Native Save As picker when available outside cross-origin iframes
+  const winWithPicker = window as unknown as {
+    showSaveFilePicker?: (opts: unknown) => Promise<{
+      createWritable: () => Promise<{ write: (data: Blob) => Promise<void>; close: () => Promise<void> }>;
+    }>;
+  };
+  if (!isNativeApk && !isEmbeddedIframe && typeof winWithPicker.showSaveFilePicker === 'function') {
+    try {
+      const handle = await winWithPicker.showSaveFilePicker({
+        suggestedName: filename,
+        types: [
+          {
+            description: 'JSON Backup File',
+            accept: { 'application/json': ['.json'] },
+          },
+        ],
+      });
+      const writable = await handle.createWritable();
+      await writable.write(blob);
+      await writable.close();
+      return {
+        status: 'saved-picker',
+        filename,
+        sizeLabel,
+        jsonText,
+        downloadUrl,
+        locationHint: `Chosen folder (${filename})`,
+        isEmbeddedIframe,
+        isNativeApk,
+      };
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return {
+          status: 'cancelled',
+          filename,
+          sizeLabel,
+          jsonText,
+          downloadUrl,
+          locationHint: '',
+          isEmbeddedIframe,
+          isNativeApk,
+        };
+      }
+    }
+  }
+
+  // 3. Standard browser download trigger
+  const a = document.createElement('a');
+  a.href = downloadUrl;
+  a.download = filename;
+  a.rel = 'noopener';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+
+  // Older Capacitor APKs without MediaStore bridge cannot save blob: URLs silently; warn honestly & offer Share / Copy
+  if (isNativeApk && !window.ArevirAndroidBackup?.saveFileToDownloads) {
+    return {
+      status: 'needs-share-or-copy',
+      filename,
+      sizeLabel,
+      jsonText,
+      downloadUrl,
+      locationHint: 'Android APK WebView blocks silent blob downloads — tap Share / Save to Files or Copy JSON below.',
+      isEmbeddedIframe,
+      isNativeApk,
+    };
+  }
+
+  return {
+    status: 'triggered-download',
+    filename,
+    sizeLabel,
+    jsonText,
+    downloadUrl,
+    locationHint: isEmbeddedIframe
+      ? `Check your browser's Downloads folder for "${filename}". If this preview iframe blocked it, tap "Share / Save to Files" or "Copy JSON" below.`
+      : `Saved to your browser's Downloads folder as "${filename}".`,
+    isEmbeddedIframe,
+    isNativeApk,
+  };
+}
+
+export async function shareBackupJsonFile(
+  jsonText: string,
+  filename: string
+): Promise<'shared-file' | 'shared-text' | 'unsupported' | 'cancelled'> {
+  if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') {
+    return 'unsupported';
+  }
+  try {
+    const file = new File([jsonText], filename, { type: 'application/json' });
+    if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
+      await navigator.share({
+        title: filename,
+        files: [file],
+      });
+      return 'shared-file';
+    }
+    await navigator.share({
+      title: filename,
+      text: jsonText,
+    });
+    return 'shared-text';
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      return 'cancelled';
+    }
+    return 'unsupported';
+  }
 }
 
 export function exportConversationAsText(conv: Conversation): void {
@@ -408,16 +614,89 @@ android {
     'android-overrides/MainActivity.java',
     `package com.arevirvan.aiapp;
 
+import android.content.ContentValues;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Base64;
+import android.webkit.DownloadListener;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
+import android.widget.Toast;
 import androidx.activity.EdgeToEdge;
 import com.getcapacitor.BridgeActivity;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
 
 public class MainActivity extends BridgeActivity {
+    private class AndroidBackupBridge {
+        @JavascriptInterface
+        public String saveFileToDownloads(String filename, String mimeType, String base64Data) {
+            try {
+                byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);
+                String safeName = (filename == null || filename.trim().isEmpty())
+                    ? "arevirvan-backup.json"
+                    : filename.replaceAll("[^a-zA-Z0-9._-]", "_");
+                String safeMime = (mimeType == null || mimeType.trim().isEmpty())
+                    ? "application/json"
+                    : mimeType;
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
+                    values.put(MediaStore.Downloads.MIME_TYPE, safeMime);
+                    values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                    Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                    if (uri == null) return "ERROR:Could not create download entry";
+                    try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                        if (out == null) return "ERROR:Could not open download stream";
+                        out.write(bytes);
+                    }
+                } else {
+                    File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                    if (!dir.exists()) dir.mkdirs();
+                    File outFile = new File(dir, safeName);
+                    try (FileOutputStream out = new FileOutputStream(outFile)) {
+                        out.write(bytes);
+                    }
+                }
+                final String msg = "Saved to Downloads/" + safeName;
+                runOnUiThread(() -> Toast.makeText(MainActivity.this, msg, Toast.LENGTH_LONG).show());
+                return "Downloads/" + safeName;
+            } catch (Exception e) {
+                return "ERROR:" + e.getMessage();
+            }
+        }
+    }
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         // Android 15 & 16 (API 35/36) Edge-to-Edge support for Xiaomi HyperOS
         EdgeToEdge.enable(this);
         super.onCreate(savedInstanceState);
+
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            WebView webView = getBridge().getWebView();
+            webView.addJavascriptInterface(new AndroidBackupBridge(), "ArevirAndroidBackup");
+            webView.setDownloadListener(new DownloadListener() {
+                @Override
+                public void onDownloadStart(String url, String userAgent, String contentDisposition, String mimetype, long contentLength) {
+                    if (url != null && url.startsWith("blob:")) {
+                        String fallbackName = "arevirvan-download.json";
+                        if (contentDisposition != null && contentDisposition.contains("filename=")) {
+                            fallbackName = contentDisposition.replaceAll(".*filename=\"?([^\";]+)\"?.*", "$1");
+                        }
+                        final String fn = fallbackName;
+                        final String mt = (mimetype != null && !mimetype.isEmpty()) ? mimetype : "application/json";
+                        String js = "(async function(){try{var r=await fetch('" + url.replace("'", "\\'") + "');var b=await r.blob();var fr=new FileReader();fr.onloadend=function(){var res=String(fr.result||'');var idx=res.indexOf(',');if(idx>0&&window.ArevirAndroidBackup){window.ArevirAndroidBackup.saveFileToDownloads('" + fn.replace("'", "\\'") + "','" + mt.replace("'", "\\'") + "',res.slice(idx+1));}};fr.readAsDataURL(b);}catch(e){}})();";
+                        webView.post(() -> webView.evaluateJavascript(js, null));
+                    }
+                }
+            });
+        }
     }
 }
 `
