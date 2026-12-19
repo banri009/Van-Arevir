@@ -24,21 +24,139 @@ export const ArevirSmileyAvatar: React.FC<ArevirSmileyAvatarProps> = memo(
         ? document.documentElement.dataset.accent === 'doom'
         : false
     );
+    const [isTacticalTheme, setIsTacticalTheme] = useState<boolean>(() =>
+      typeof document !== 'undefined'
+        ? document.documentElement.dataset.tactical === 'on'
+        : false
+    );
 
     useEffect(() => {
       if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return;
       const root = document.documentElement;
-      setIsDoomTheme(root.dataset.accent === 'doom');
-      const observer = new MutationObserver(() => {
+      const sync = () => {
         setIsDoomTheme(root.dataset.accent === 'doom');
-      });
-      observer.observe(root, { attributes: true, attributeFilter: ['data-accent'] });
+        setIsTacticalTheme(root.dataset.tactical === 'on');
+      };
+      sync();
+      const observer = new MutationObserver(sync);
+      observer.observe(root, { attributes: true, attributeFilter: ['data-accent', 'data-tactical'] });
       return () => observer.disconnect();
     }, []);
 
     const dims = SIZE_MAP[size];
     const isThinking = mode === 'thinking';
     const isHero = mode === 'hero';
+
+    if (isTacticalTheme) {
+      const plateGradId = `tac-plate-${uid}`;
+      const glowId = `tac-glow-${uid}`;
+
+      return (
+        <motion.div
+          initial={false}
+          animate={
+            isThinking
+              ? { scale: [1, 1.07, 1] }
+              : isHero
+              ? { y: [0, -3, 0] }
+              : { scale: 1 }
+          }
+          transition={
+            isThinking
+              ? { duration: 1.4, repeat: Infinity, ease: 'easeInOut' }
+              : isHero
+              ? { duration: 3.4, repeat: Infinity, ease: 'easeInOut' }
+              : { duration: 0.22 }
+          }
+          style={{
+            boxShadow: isThinking
+              ? '0 0 20px rgba(239, 68, 68, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.24)'
+              : isHero
+              ? '0 10px 30px rgba(220, 38, 38, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.22)'
+              : '0 0 12px rgba(220, 38, 38, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.16)',
+            clipPath:
+              'polygon(22% 0%, 78% 0%, 100% 22%, 100% 78%, 78% 100%, 22% 100%, 0% 78%, 0% 22%)',
+          }}
+          className={`relative inline-flex items-center justify-center shrink-0 select-none overflow-hidden ${dims.box} rounded-none bg-gradient-to-b from-[#1e232b] via-[#0e1116] to-[#1a0d0f] border border-red-500/60 ${className}`}
+          aria-hidden="true"
+        >
+          {/* Breathing crimson inner ring */}
+          <span
+            className="absolute inset-[2px] border border-red-500/50 tactical-ring-inner pointer-events-none"
+            style={{
+              clipPath:
+                'polygon(22% 0%, 78% 0%, 100% 22%, 100% 78%, 78% 100%, 22% 100%, 0% 78%, 0% 22%)',
+            }}
+          />
+
+          {/* Laser sweep beam during thinking / hero */}
+          {(isThinking || isHero) && (
+            <span className="absolute inset-x-0 top-1/2 h-[1.5px] bg-gradient-to-r from-transparent via-red-400 to-transparent shadow-[0_0_8px_#ef4444] tactical-laser-beam pointer-events-none" />
+          )}
+
+          <svg viewBox="0 0 32 32" fill="none" className={dims.doomSvg}>
+            <defs>
+              <linearGradient id={plateGradId} x1="4" y1="4" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#fca5a5" />
+                <stop offset="50%" stopColor="#ef4444" />
+                <stop offset="100%" stopColor="#991b1b" />
+              </linearGradient>
+              <filter id={glowId} x="-40%" y="-40%" width="180%" height="180%">
+                <feGaussianBlur stdDeviation={isThinking ? '1.2' : '0.6'} result="b" />
+                <feMerge>
+                  <feMergeNode in="b" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+            </defs>
+
+            {/* Outer rotating tactical tick ring */}
+            <g
+              className={isThinking ? 'tactical-ticks-align' : 'tactical-ticks-idle'}
+              style={{ transformOrigin: '16px 16px' }}
+            >
+              <circle
+                cx="16"
+                cy="16"
+                r="12.2"
+                stroke="#94a3b8"
+                strokeOpacity="0.55"
+                strokeWidth="1.2"
+                strokeDasharray="2 3.2"
+              />
+            </g>
+
+            {/* Inner biometric ring */}
+            <circle
+              cx="16"
+              cy="16"
+              r="8.4"
+              stroke={`url(#${plateGradId})`}
+              strokeWidth="1.35"
+              strokeOpacity="0.9"
+              filter={`url(#${glowId})`}
+            />
+
+            {/* Precision biometric arches / crosshair core */}
+            <g stroke="#fca5a5" strokeWidth="1.25" strokeLinecap="round" filter={`url(#${glowId})`}>
+              <path d="M12.2 15.8A3.8 3.8 0 0 1 19.8 15.8" strokeOpacity="0.9" />
+              <path d="M13.6 18.8A3.2 3.2 0 0 1 13.7 13.4" strokeOpacity="0.85" />
+              <path d="M18.3 13.4A3.2 3.2 0 0 1 18.4 18.8" strokeOpacity="0.85" />
+              <path d="M15.9 14.4V18.9" stroke="#ffffff" strokeWidth="1.4" />
+            </g>
+
+            {/* Corner bracket ticks */}
+            <path
+              d="M5 10V6H9M23 6H27V10M27 22V26H23M9 26H5V22"
+              stroke="#ef4444"
+              strokeOpacity="0.7"
+              strokeWidth="1"
+              strokeLinecap="round"
+            />
+          </svg>
+        </motion.div>
+      );
+    }
 
     if (isDoomTheme) {
       const steelId = `doom-steel-${uid}`;

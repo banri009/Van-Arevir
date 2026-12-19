@@ -1609,6 +1609,7 @@ export async function standaloneDiscoverApis(rawQueryInput: string, scope = 'all
     tasks.push(searchGitHub('telegram free llm api in:name,description', 'stars', 4));
   } else if (scope === 'all') {
     tasks.push(runDdg(`${topicKeywords ? `${topicKeywords} ` : ''}free LLM API official trial base_url`, 5));
+    tasks.push(runDdg('OrcaRouter AgentRouter OpenRouter free AI API router base_url phcorner github', 4));
     tasks.push(runDdg('t.me habr linux.do free AI API trial credits OpenRouter SiliconFlow', 4));
   } else {
     tasks.push(runDdg(`${topicKeywords ? `${topicKeywords} ` : ''}free LLM API base_url`, 6));

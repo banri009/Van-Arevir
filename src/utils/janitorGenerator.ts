@@ -232,8 +232,8 @@ function buildJanitorArchitectSystemPrompt(
   const isMulti = mode === 'multi-narrator';
   const depthGuide =
     depth === 'rich'
-      ? 'Write with rich, atmospheric detail, thorough character directories, vivid dynamics, and a long multi-scene opening (4-6 scenes separated by ⸻).'
-      : 'Write with tight, punchy pacing, clear concise character entries, and a crisp 2-3 scene opening.';
+      ? 'Write with rich, atmospheric character directories and vivid dynamics—BUT keep the Initial Message as ONE single continuous scene (~260–420 words max), zero time-skips or scene jumping.'
+      : 'Write with tight, punchy pacing, clear concise character entries, and ONE short continuous opening scene (~200–320 words max).';
 
   return `You are an expert JanitorAI character & RPG scenario architect.
 Your job is to transform the user's idea into a complete, copy-paste-ready JanitorAI bot card following their exact structural blueprint.
@@ -269,14 +269,22 @@ CRITICAL STYLE & STRUCTURE RULES:
    - Always include this exact formatting instruction block verbatim:
 ${RP_SCENARIO_FORMAT_TEMPLATE}
    - You may optionally add 1-2 short sentences below it summarizing the immediate starting situation/location.
-7. INITIAL MESSAGE style:
-   - Immersive multi-part opening with scene headers (e.g. *LOCATION / TIME.*) and ` + '`⸻`' + ` horizontal dividers between scenes.
+7. INITIAL MESSAGE style (STRICT SINGLE-SCENE PACING — NO SCENE JUMPING):
+   - Keep it to ONE continuous real-time scene in ONE location (~220–420 words max). NEVER use ⸻ scene breaks, NEVER jump from morning to afternoon to night, and NEVER teleport between rooms.
+   - Start Line 1 with ONE concise location + timestamp header in italics, like:
+     *U.A. University — Hero Course, Class 1-A. Monday, 8:30 AM.*
+   - Write crisp, punchy alternating beats separated by blank lines:
+     *Short 1–3 sentence action/atmosphere beat.*
+
+     "Direct spoken dialogue on its own line."
+
+     *Short reaction or movement beat.*
    - STRICT FORMATTING:
      * Spoken dialogue ONLY in "double quotes".
-     * Every non-dialogue paragraph of narration, action, expression, and environment MUST be enclosed in *asterisks*.
-     * Unspoken thoughts/internal monologue in \`backticks\`.
-     * NEVER mix spoken dialogue and narration inside the same *...* or "..." span (split them cleanly like: "Line of dialogue," *Character replied, glancing over.*).
-   - End the Initial Message at the exact beat where {{user}} arrives or is about to speak/act, handing control cleanly to {{user}}.
+     * Every narration/action/expression/environment beat MUST be enclosed in *asterisks*.
+     * Unspoken thoughts/internal monologue (sparingly) in \`backticks\`.
+     * NEVER mix spoken dialogue and narration inside the same *...* or "..." span.
+   - End on a crisp hand-off / entrance cue right before {{user}} acts or speaks, leaving {{user}}'s words and actions completely open.
 
 OUTPUT FORMAT (STRICT — NO EXTRA PREAMBLE OR CODE FENCES OUTSIDE TAGS):
 Output ONLY these six exact markers in order, followed immediately by the raw copy-paste content for each section:
@@ -490,7 +498,7 @@ export async function generateSingleJanitorField(params: {
       'Write ONLY the Personality Field section: Character Directory (or full character sheet with explicit 19+ adult ages), --- dividers, IMPORTANT AU / ADULT NOTES (confirming all characters 19+), THE PREMISE, POTENTIAL DYNAMICS, THE INTERESTING CONFLICT, and CENTRAL THEME. Do not include labels like "Personality:".',
     scenario: `Write ONLY the Scenario section. Include these exact formatting rules verbatim:\n${RP_SCENARIO_FORMAT_TEMPLATE}\nOptionally add 1-2 brief scene-context sentences below them. Do not include labels like "Scenario:".`,
     initialMessage:
-      'Write ONLY the Initial Message section: multi-scene opening separated by ⸻, spoken dialogue in "...", every non-dialogue narration paragraph in *...*, internal thoughts in `...`, never mixing dialogue and narration formatting, ending right before {{user}} enters or speaks. Never speak or act for {{user}}. Do not include labels like "Initial Message:".',
+      'Write ONLY the Initial Message section as ONE continuous single scene (~220–420 words max) — NO scene jumping, NO time-skips, NO ⸻ dividers. Line 1 MUST be a single italicized header (*Location — Sub-location. Day, Time.*). Alternate short 1–3 sentence *italicized action beats* and standalone "quoted dialogue" lines separated by blank lines. Internal thoughts sparingly in `backticks`. Never mix dialogue and narration in the same span. End cleanly on an entrance/cue right before {{user}} acts or speaks. Never speak or act for {{user}}. Do not include labels like "Initial Message:".',
   };
 
   const systemPrompt = `You are an expert JanitorAI bot writer.
@@ -580,14 +588,14 @@ ${JANITOR_AGE_SAFEGUARD_RULE}
 
 ${formatConceptGuidance(params.draft.concepts || [], params.draft.pov || 'any')}
 
-STRICT INITIAL MESSAGE FORMAT:
+STRICT INITIAL MESSAGE FORMAT (ONE CONTINUOUS SCENE — NO SCENE JUMPING):
 - Output ONLY the raw Initial Message text (no preamble, no labels).
-- Multi-scene or atmospheric opening with scene headers (e.g. *LOCATION / TIME.*) and ⸻ dividers if multi-part.
-- Spoken dialogue ONLY in "double quotes".
-- Every non-dialogue narration paragraph MUST be enclosed in *asterisks*.
-- Internal thoughts in \`backticks\`.
-- NEVER mix spoken dialogue and narration in the same formatting.
-- Stop right before {{user}} enters or speaks. NEVER speak, act, or decide thoughts for {{user}}.`;
+- Keep it tight and punchy (~220–420 words max) in ONE continuous moment and ONE location. NEVER use ⸻ breaks, time-skips, or teleport between scenes.
+- Line 1: ONE italicized header like *Location — Sub-location. Day, Time.*
+- Alternate short 1–3 sentence *italicized action beats* and standalone "double-quoted dialogue" lines separated by blank lines.
+- Internal thoughts sparingly in \`backticks\`.
+- NEVER mix spoken dialogue and narration in the same span.
+- Stop cleanly on a cue/entrance right before {{user}} enters or speaks. NEVER speak, act, or decide thoughts for {{user}}.`;
 
   const userPrompt = [
     `Title: ${params.draft.title || 'Untitled Bot'}`,
@@ -1031,7 +1039,7 @@ ${formatConceptGuidance(params.draft.concepts || [], params.draft.pov || 'any')}
 Formatting Reminders:
 - Never speak, act, or decide thoughts for {{user}}.
 - If editing Scenario: keep the exact formatting instruction block ("...", *...*, \`...\`).
-- If editing Initial Message: keep dialogue in "...", every non-dialogue narration paragraph in *...*, internal thoughts in \`...\`, scene breaks with ⸻, ending right before {{user}} acts.`;
+- If editing Initial Message: keep it ONE continuous single scene (~220–420 words, NO ⸻ jumps or time-skips), starting with *Location — Sub-location. Day, Time.*, alternating short *action beats* and "dialogue" lines separated by blank lines, ending right before {{user}} acts.`;
 
   const currentFieldValue = params.draft[params.targetField].trim();
   const prompt = [

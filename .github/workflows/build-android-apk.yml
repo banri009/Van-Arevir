@@ -76,11 +76,18 @@ jobs:
             convert public/pwa-maskable-512x512.png -resize "${FG_SIZES[$density]}x${FG_SIZES[$density]}" "$RES_DIR/mipmap-$density/ic_launcher_foreground.png"
           done
 
-      - name: Enable cleartext & internet permissions in AndroidManifest
+      - name: Harden AndroidManifest (disable allowBackup & enable cleartext for local endpoints)
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
-          if [ -f "$MANIFEST" ] && ! grep -q "usesCleartextTraffic" "$MANIFEST"; then
-            sed -i 's/<application/<application android:usesCleartextTraffic="true"/' "$MANIFEST"
+          if [ -f "$MANIFEST" ]; then
+            if grep -q 'android:allowBackup="true"' "$MANIFEST"; then
+              sed -i 's/android:allowBackup="true"/android:allowBackup="false"/g' "$MANIFEST"
+            elif ! grep -q 'android:allowBackup=' "$MANIFEST"; then
+              sed -i 's/<application/<application android:allowBackup="false"/' "$MANIFEST"
+            fi
+            if ! grep -q "usesCleartextTraffic" "$MANIFEST"; then
+              sed -i 's/<application/<application android:usesCleartextTraffic="true"/' "$MANIFEST"
+            fi
           fi
 
       - name: Install Android Downloads & Blob Backup Bridge in MainActivity

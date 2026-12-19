@@ -14,10 +14,12 @@ import {
   Download,
   ExternalLink,
   FileSpreadsheet,
+  Fingerprint,
   GitBranch,
   Globe,
   History,
   Layers,
+  Lock,
   MoreHorizontal,
   Package,
   PanelLeftClose,
@@ -74,6 +76,7 @@ interface ChatTabProps {
   onOpenJanitorMaker: () => void;
   onOpenEntertainment: () => void;
   onOpenSettings: () => void;
+  onLaunchLockScreen?: () => void;
 }
 
 const INITIAL_VISIBLE_MESSAGES = 60;
@@ -244,7 +247,7 @@ const MessageRow: React.FC<MessageRowProps> = memo(
               const userTextLines = msg.content.split('\n').length;
               const isLongUserText = msg.content.length > 420 || userTextLines > 8;
               return (
-                <div className="max-w-[88%] sm:max-w-[78%] rounded-[20px] rounded-tr-md bg-[var(--accent-bubble)] border border-[var(--accent-border)] overflow-hidden text-white shadow-sm">
+                <div className="tactical-msg-user max-w-[88%] sm:max-w-[78%] rounded-[20px] rounded-tr-md bg-[var(--accent-bubble)] border border-[var(--accent-border)] overflow-hidden text-white shadow-sm">
                   <div
                     className={`px-4 py-3 text-[15px] leading-relaxed whitespace-pre-wrap break-words ${
                       isLongUserText && !expandedUserText
@@ -658,11 +661,13 @@ const MessageRow: React.FC<MessageRowProps> = memo(
               </div>
             </div>
           ) : msg.content ? (
-            <MarkdownRenderer
-              content={msg.content}
-              syntaxTheme={syntaxTheme}
-              isStreaming={isStreamingMsg}
-            />
+            <div className="tactical-msg-assistant w-full">
+              <MarkdownRenderer
+                content={msg.content}
+                syntaxTheme={syntaxTheme}
+                isStreaming={isStreamingMsg}
+              />
+            </div>
           ) : assistantImages.length > 0 ? null : isStreamingMsg ? (
             <div
               className="inline-flex items-center gap-2.5 rounded-2xl bg-white dark:bg-[#13181E]/90 border border-[var(--accent-border)] px-3.5 py-2.5 text-xs text-[var(--accent-text)] apple-card"
@@ -813,6 +818,7 @@ export const ChatTab: React.FC<ChatTabProps> = memo(
     onOpenJanitorMaker,
     onOpenEntertainment,
     onOpenSettings,
+    onLaunchLockScreen,
   }) => {
     const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
     const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
@@ -981,7 +987,7 @@ export const ChatTab: React.FC<ChatTabProps> = memo(
     const hasActiveMemory = Boolean(conversation?.memory || settings.globalMemory);
 
     return (
-      <div className="flex flex-col h-full bg-[#F5F6F8] dark:bg-[#0B0E11] text-slate-900 dark:text-slate-100 transition-colors duration-200 relative">
+      <div className="tactical-transparent-bg flex flex-col h-full bg-[#F5F6F8] dark:bg-[#0B0E11] text-slate-900 dark:text-slate-100 transition-colors duration-200 relative">
         {/* Top Bar — Decluttered & Apple-crisp */}
         <header className="sticky top-0 z-20 px-3 sm:px-4 pt-safe bg-white/85 dark:bg-[#0B0E11]/88 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/[0.06] shrink-0">
           <div className="min-h-[56px] py-1.5 flex items-center justify-between gap-2">
@@ -1022,6 +1028,16 @@ export const ChatTab: React.FC<ChatTabProps> = memo(
                 <span className="hidden md:inline font-display raster-brand text-sm sm:text-base font-bold tracking-tight whitespace-nowrap text-slate-900 dark:text-white">
                   ArevirVan <span className="text-[var(--accent-text)]">AI</span>
                 </span>
+                {settings.tacticalMetalMode && (
+                  <span className="hidden md:inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-500/15 border border-red-500/40 text-[9px] font-mono font-bold tracking-widest text-red-400">
+                    <span
+                      aria-hidden="true"
+                      className="w-1.5 h-1.5 rounded-full bg-red-500 shadow-[0_0_6px_#ef4444]"
+                      style={{ animation: 'tactical-live-dot 1.4s ease-in-out infinite' }}
+                    />
+                    LIVE
+                  </span>
+                )}
               </div>
               <div className="hidden md:flex items-center gap-1.5 text-[10px] font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap max-w-full overflow-hidden mt-0.5">
                 {conversation && conversation.messages.length > 0 && (
@@ -1055,9 +1071,34 @@ export const ChatTab: React.FC<ChatTabProps> = memo(
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
+                onClick={() => {
+                  const next = !settings.tacticalMetalMode;
+                  onUpdateSettings(
+                    next
+                      ? { tacticalMetalMode: true, themeMode: 'dark', rasterWhiteMode: false }
+                      : { tacticalMetalMode: false }
+                  );
+                }}
+                aria-label="Toggle Tactical Metal HUD"
+                title={
+                  settings.tacticalMetalMode
+                    ? 'Tactical Metal HUD: ON (tap to disable)'
+                    : 'Turn ON Tactical Metal HUD across whole app'
+                }
+                className={`min-h-[38px] min-w-[38px] sm:min-h-[40px] sm:min-w-[40px] rounded-xl border flex items-center justify-center transition-all active:scale-95 apple-card ${
+                  settings.tacticalMetalMode
+                    ? 'bg-red-500/20 border-red-500/60 text-red-400 shadow-[0_0_14px_rgba(239,68,68,0.35)]'
+                    : 'bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border-slate-200/90 dark:border-white/[0.08] text-slate-500 dark:text-slate-300'
+                }`}
+              >
+                <Fingerprint className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
                 onClick={onOpenModelSheet}
                 title={settings.model}
-                className="min-h-[38px] sm:min-h-[40px] px-3 rounded-full bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-slate-200/90 dark:border-white/[0.08] text-[11px] sm:text-xs font-mono font-medium text-slate-800 dark:text-slate-200 flex items-center gap-1.5 max-w-[140px] sm:max-w-[220px] transition-colors apple-card"
+                className="min-h-[38px] sm:min-h-[40px] px-3 rounded-full bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-slate-200/90 dark:border-white/[0.08] text-[11px] sm:text-xs font-mono font-medium text-slate-800 dark:text-slate-200 flex items-center gap-1.5 max-w-[130px] sm:max-w-[220px] transition-colors apple-card"
               >
                 <span className="truncate">{getShortModelName(settings.model)}</span>
                 <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -1184,6 +1225,46 @@ export const ChatTab: React.FC<ChatTabProps> = memo(
                           {settings.frostSkatersMode ? 'ON' : 'OFF'}
                         </span>
                       </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = !settings.tacticalMetalMode;
+                          onUpdateSettings(
+                            next
+                              ? { tacticalMetalMode: true, themeMode: 'dark', rasterWhiteMode: false }
+                              : { tacticalMetalMode: false }
+                          );
+                        }}
+                        className="w-full min-h-[42px] px-3 rounded-xl hover:bg-slate-100 dark:hover:bg-white/[0.06] text-left text-xs font-medium text-slate-800 dark:text-slate-100 flex items-center justify-between gap-2.5 transition-colors"
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <Fingerprint className="w-4 h-4 text-red-500 dark:text-red-400 shrink-0" />
+                          <span>Tactical Metal</span>
+                        </span>
+                        <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                          {settings.tacticalMetalMode ? 'ON' : 'OFF'}
+                        </span>
+                      </button>
+
+                      {onLaunchLockScreen && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setHeaderMenuOpen(false);
+                            onLaunchLockScreen();
+                          }}
+                          className="w-full min-h-[42px] px-3 rounded-xl hover:bg-slate-100 dark:hover:bg-white/[0.06] text-left text-xs font-medium text-slate-800 dark:text-slate-100 flex items-center justify-between gap-2.5 transition-colors"
+                        >
+                          <span className="flex items-center gap-2.5">
+                            <Lock className="w-4 h-4 text-red-500 dark:text-red-400 shrink-0" />
+                            <span>Lock Screen</span>
+                          </span>
+                          <span className="text-[10px] font-mono text-red-400">
+                            OPEN
+                          </span>
+                        </button>
+                      )}
 
                       <button
                         type="button"

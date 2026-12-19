@@ -17,6 +17,7 @@ import {
   Eye,
   EyeOff,
   FileSpreadsheet,
+  Fingerprint,
   Github,
   ImagePlus,
   Layers,
@@ -117,6 +118,7 @@ interface SettingsTabProps {
     hasGithubToken: boolean;
   }>;
   onOpenChibiSetup?: () => void;
+  onLaunchLockScreen?: () => void;
 }
 
 const SAMPLE_PREVIEW_CODE = `async function verifyWebhook(payload: Record<string, unknown>) {
@@ -166,6 +168,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   onClearAllChats,
   onRestoreFullBackup,
   onOpenChibiSetup,
+  onLaunchLockScreen,
 }) => {
   const [subTab, setSubTab] = useState<SettingsSubTab>('settings');
   const [editingProfile, setEditingProfile] = useState<ApiProfile | null>(null);
@@ -464,25 +467,25 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px] font-mono">
-        <div className="rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200/70 dark:border-white/[0.06] px-2.5 py-2">
+        <div className="tactical-stat-tile rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200/70 dark:border-white/[0.06] px-2.5 py-2">
           <div className="text-slate-500 dark:text-slate-400 text-[10px]">API Profiles</div>
           <div className="font-bold text-slate-900 dark:text-white tabular-nums">
             {settings.profiles.length}
           </div>
         </div>
-        <div className="rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200/70 dark:border-white/[0.06] px-2.5 py-2">
+        <div className="tactical-stat-tile rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200/70 dark:border-white/[0.06] px-2.5 py-2">
           <div className="text-slate-500 dark:text-slate-400 text-[10px]">Chats</div>
           <div className="font-bold text-slate-900 dark:text-white tabular-nums">
             {conversations.length}
           </div>
         </div>
-        <div className="rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200/70 dark:border-white/[0.06] px-2.5 py-2">
+        <div className="tactical-stat-tile rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200/70 dark:border-white/[0.06] px-2.5 py-2">
           <div className="text-slate-500 dark:text-slate-400 text-[10px]">Bots &amp; Apps</div>
           <div className="font-bold text-slate-900 dark:text-white tabular-nums">
             {botCount} · {builderCount}
           </div>
         </div>
-        <div className="rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200/70 dark:border-white/[0.06] px-2.5 py-2">
+        <div className="tactical-stat-tile rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200/70 dark:border-white/[0.06] px-2.5 py-2">
           <div className="text-slate-500 dark:text-slate-400 text-[10px]">GitHub Token</div>
           <div
             className={`font-bold ${
@@ -825,6 +828,54 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         />
       </div>
 
+      {/* Tactical Protocol (Brushed Gunmetal + Crimson Motion) */}
+      <div
+        className={`rounded-xl border p-3 space-y-2.5 transition-colors ${
+          settings.tacticalMetalMode
+            ? 'bg-red-500/10 border-red-500/45'
+            : 'bg-slate-50 dark:bg-[#0B0E11] border-slate-200/80 dark:border-white/[0.08]'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-red-500/15 border border-red-500/40 text-red-500 dark:text-red-400 flex items-center justify-center shrink-0">
+              <Fingerprint className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-slate-900 dark:text-white">
+                Tactical Protocol (Crimson Metal)
+              </div>
+              <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 leading-snug">
+                Brushed dark gunmetal chatbar, center-out crimson focus glow line, diamond send pulse ring, and 12px bubble glide-up.
+              </p>
+            </div>
+          </div>
+          <AppleSwitch
+            checked={Boolean(settings.tacticalMetalMode)}
+            onChange={(checked) =>
+              onUpdateSettings(
+                checked
+                  ? { tacticalMetalMode: true, themeMode: 'dark', rasterWhiteMode: false }
+                  : { tacticalMetalMode: false }
+              )
+            }
+            ariaLabel="Toggle Tactical Protocol Crimson Metal UI"
+          />
+        </div>
+        {onLaunchLockScreen && (
+          <div className="flex items-center gap-2 pl-[42px]">
+            <button
+              type="button"
+              onClick={onLaunchLockScreen}
+              className="min-h-[34px] px-3 rounded-lg bg-red-600/90 hover:bg-red-500 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 transition-all active:scale-95 shadow-[0_0_16px_rgba(220,38,38,0.28)]"
+            >
+              <Lock className="w-3.5 h-3.5" />
+              <span>Preview Biometric Lock Screen</span>
+            </button>
+          </div>
+        )}
+      </div>
+
       {/* Apple-style Segmented Layout Switch */}
       <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-[#0B0E11] border border-slate-200/80 dark:border-white/[0.08]">
         {(
@@ -965,11 +1016,11 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   );
 
   return (
-    <div className="flex flex-col h-full bg-[#F5F6F8] dark:bg-[#0B0E11] text-slate-900 dark:text-slate-100 overflow-y-auto transition-colors duration-200">
+    <div className="tactical-transparent-bg flex flex-col h-full bg-[#F5F6F8] dark:bg-[#0B0E11] text-slate-900 dark:text-slate-100 overflow-y-auto transition-colors duration-200">
       {/* Top Segmented Tabs: Settings | Memory | Customize */}
-      <div className="sticky top-0 z-20 px-4 pt-3 pb-3 pt-safe bg-white/88 dark:bg-[#0B0E11]/95 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/[0.06]">
+      <div className="tactical-sticky-bar sticky top-0 z-20 px-4 pt-3 pb-3 pt-safe bg-white/88 dark:bg-[#0B0E11]/95 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/[0.06]">
         <div className="max-w-2xl mx-auto flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-[#13181E] border border-slate-200/80 dark:border-white/[0.08] w-full">
+          <div className="tactical-seg-track flex items-center gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-[#13181E] border border-slate-200/80 dark:border-white/[0.08] w-full">
             {(
               [
                 { id: 'settings', label: 'Settings' },
@@ -982,6 +1033,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 <button
                   key={tab.id}
                   type="button"
+                  data-spark="true"
                   onClick={() => setSubTab(tab.id)}
                   className={`relative flex-1 min-h-[40px] rounded-xl text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap z-10 ${
                     active
@@ -993,7 +1045,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                     <motion.span
                       layoutId="settings-subtab-pill"
                       transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                      className="absolute inset-0 rounded-xl bg-white dark:bg-[#1F2937] shadow-sm border border-slate-200/70 dark:border-white/[0.08] -z-10"
+                      className="tactical-seg-pill absolute inset-0 rounded-xl bg-white dark:bg-[#1F2937] shadow-sm border border-slate-200/70 dark:border-white/[0.08] -z-10"
                     />
                   )}
                   {tab.label}
@@ -2036,6 +2088,11 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   onChange={(checked) => onUpdateSettings({ useCorsProxy: checked })}
                   ariaLabel="Use built-in CORS relay"
                 />
+              </div>
+
+              <div className="px-4 py-3 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400 bg-slate-50/70 dark:bg-[#0B0E11]/60">
+                <strong className="font-semibold text-slate-700 dark:text-slate-300">Privacy note:</strong>{' '}
+                Your API keys, GitHub token, and chats stay stored locally on this device. When enabled, Web Search queries DuckDuckGo and pasted Link previews read pages via <span className="font-mono">r.jina.ai</span>.
               </div>
             </section>
 

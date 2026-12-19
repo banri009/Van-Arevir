@@ -111,17 +111,20 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
     const [pasteAsFile, setPasteAsFile] = useState<boolean>(() => {
       try {
         const saved = localStorage.getItem(PASTE_AS_FILE_KEY);
-        return saved === null ? true : saved === 'true';
+        return saved === 'true';
       } catch {
-        return true;
+        return false;
       }
     });
+    const [sendPulseNonce, setSendPulseNonce] = useState(0);
 
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const recognitionRef = useRef<{ stop: () => void } | null>(null);
     const rafResizeRef = useRef<number | null>(null);
+    const sendPulseTimerRef = useRef<number | null>(null);
     const lastHeightRef = useRef<number>(TEXTAREA_MIN_H);
     const prevLenRef = useRef<number>(0);
+    const justPastedAtRef = useRef<number>(0);
 
     const hasPendingExcel = useMemo(
       () => pendingAttachments.some((a) => a.kind === 'excel'),
@@ -222,43 +225,63 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
     }, []);
 
     const handlePaste = async (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+      justPastedAtRef.current = Date.now();
       const items = Array.from(e.clipboardData.items || []);
       const imgItem = items.find((item) => item.type.startsWith('image/'));
-      if (imgItem) {
-        const file = imgItem.getAsFile();
-        if (file) {
-          e.preventDefault();
-          try {
-            const compressed = await compressImageFile(file);
-            onAddPendingAttachment({
-              id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-              kind: 'image',
-              name: file.name || `pasted-image-${Date.now()}.jpg`,
-              mimeType: compressed.mimeType,
-              dataUrl: compressed.dataUrl,
-              sizeBytes: compressed.sizeBytes,
-              isPasted: true,
-            });
-          } catch {
-            // ignore invalid clipboard image
-          }
-          return;
+      const directFile = Array.from(e.clipboardData.files || []).find((f) =>
+        f.type.startsWith('image/')
+      );
+      const imageFile = imgItem?.getAsFile() || directFile || null;
+
+      if (imageFile) {
+        e.preventDefault();
+        try {
+          const compressed = await compressImageFile(imageFile);
+          onAddPendingAttachment({
+            id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            kind: 'image',
+            name: imageFile.name || `pasted-image-${Date.now()}.jpg`,
+            mimeType: compressed.mimeType,
+            dataUrl: compressed.dataUrl,
+            sizeBytes: compressed.sizeBytes,
+            isPasted: true,
+          });
+        } catch {
+          // ignore invalid clipboard image
+        } finally {
+          requestAnimationFrame(() => {
+            textareaRef.current?.focus({ preventScroll: true });
+          });
         }
+        return;
       }
 
       const pasted = e.clipboardData.getData('text');
       if (!pasted) return;
 
       const pastedLines = pasted.split('\n').length;
-      const detected = pasted.length >= 160 ? detectJsonString(pasted) : null;
+      const detected = pasted.length >= 240 ? detectJsonString(pasted) : null;
       const shouldMakeFile =
-        Boolean(detected?.isJson) ||
-        (pasteAsFile && (pasted.length >= 260 || pastedLines >= 6));
+        pasteAsFile &&
+        (Boolean(detected?.isJson) || pasted.length >= 420 || pastedLines >= 10);
 
       if (shouldMakeFile) {
         e.preventDefault();
         convertTextToAttachment(pasted);
+        requestAnimationFrame(() => {
+          textareaRef.current?.focus({ preventScroll: true });
+        });
+        return;
       }
+
+      // Allow normal editable text paste and smoothly resize after browser inserts text
+      requestAnimationFrame(() => {
+        const el = textareaRef.current;
+        if (el) {
+          scheduleTextareaResize(el.value);
+          el.focus({ preventScroll: true });
+        }
+      });
     };
 
     const handleSubmit = () => {
@@ -278,6 +301,16 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
       }
       if (textareaRef.current) {
         textareaRef.current.style.height = `${TEXTAREA_MIN_H}px`;
+      }
+      if (document.documentElement.dataset.tactical === 'on') {
+        setSendPulseNonce((n) => n + 1);
+        if (sendPulseTimerRef.current !== null) {
+          window.clearTimeout(sendPulseTimerRef.current);
+        }
+        sendPulseTimerRef.current = window.setTimeout(() => {
+          setSendPulseNonce(0);
+          sendPulseTimerRef.current = null;
+        }, 480);
       }
       onSendMessage(text);
     };
@@ -653,8 +686,9 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
           </div>
 
           {/* Input Pill Bar */}
-          <div className="frost-input-shell flex items-end gap-1.5 rounded-[26px] bg-white dark:bg-[#13181E] border border-slate-200/90 dark:border-white/[0.1] p-1.5 shadow-[0_8px_28px_rgba(15,23,42,0.08)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.42)] focus-within:border-[var(--accent-border)] transition-all apple-card">
+          <div className="frost-input-shell tactical-composer-shell flex items-end gap-1.5 rounded-[26px] bg-white dark:bg-[#13181E] border border-slate-200/90 dark:border-white/[0.1] p-1.5 shadow-[0_8px_28px_rgba(15,23,42,0.08)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.42)] focus-within:border-[var(--accent-border)] transition-all apple-card">
             <FrostSkatersOverlay />
+            <span aria-hidden="true" data-frost-layer="tactical" className="tactical-focus-line" />
             <button
               type="button"
               onClick={onOpenAttachSheet}
@@ -675,7 +709,12 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
               }}
               onPaste={handlePaste}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
+                if (
+                  e.key === 'Enter' &&
+                  !e.shiftKey &&
+                  !e.nativeEvent.isComposing &&
+                  Date.now() - justPastedAtRef.current > 400
+                ) {
                   e.preventDefault();
                   handleSubmit();
                 }
@@ -707,8 +746,11 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
               onClick={handleSubmit}
               disabled={!isStreaming && !input.trim() && pendingAttachments.length === 0}
               aria-label={isStreaming ? 'Stop generating' : 'Send message'}
-              className="min-h-[44px] min-w-[44px] rounded-full bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 text-white flex items-center justify-center shrink-0 transition-all active:scale-95"
+              className="tactical-send-btn min-h-[44px] min-w-[44px] rounded-full bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 text-white flex items-center justify-center shrink-0 transition-all active:scale-95"
             >
+              {sendPulseNonce > 0 && (
+                <span key={sendPulseNonce} aria-hidden="true" className="tactical-send-pulse-ring" />
+              )}
               {isStreaming ? (
                 <Square className="w-4 h-4 fill-current" />
               ) : (

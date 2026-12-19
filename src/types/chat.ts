@@ -92,6 +92,7 @@ export interface AppSettings {
   accentColor: AccentColorId;
   rasterWhiteMode?: boolean;
   frostSkatersMode?: boolean;
+  tacticalMetalMode?: boolean;
   systemPrompt: string;
   globalMemory: string;
   promptPresets: PromptPreset[];

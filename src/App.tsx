@@ -2,9 +2,11 @@ import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useStat
 import {
   Bot,
   Clapperboard,
+  Fingerprint,
   Layers,
   List,
   Loader2,
+  Lock,
   MessageCircle,
   Package,
   Settings as SettingsIcon,
@@ -46,6 +48,9 @@ import { ChatTab } from './components/ChatTab';
 import { ChatsTab } from './components/ChatsTab';
 import { ArevirSmileyAvatar } from './components/ArevirSmileyAvatar';
 import { ChibiAppContext, ChibiCompanion } from './components/ChibiCompanion';
+import { TacticalLockScreen } from './components/TacticalLockScreen';
+import { TacticalMechanicalBg } from './components/TacticalMechanicalBg';
+import { TacticalSparkLayer } from './components/TacticalSparkLayer';
 
 const SettingsTab = lazy(() =>
   import('./components/SettingsTab').then((m) => ({ default: m.SettingsTab }))
@@ -128,6 +133,7 @@ export default function App() {
   const abortRef = useRef<AbortController | null>(null);
   const isOnline = useOnlineStatus();
   const { isInstallable, isInstalled } = usePWAInstall();
+  const [tacticalLocked, setTacticalLocked] = useState(false);
 
   useEffect(() => {
     loadAllConversations().then((list) => {
@@ -146,18 +152,27 @@ export default function App() {
     root.dataset.accent = settings.accentColor || 'emerald';
     root.dataset.design = isRaster ? 'raster' : 'default';
     root.dataset.frost = settings.frostSkatersMode ? 'on' : 'off';
+    root.dataset.tactical = settings.tacticalMetalMode ? 'on' : 'off';
     root.dataset.tab = activeTab;
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      const darkHex =
-        settings.accentColor === 'cyberpunk'
-          ? '#07080F'
-          : settings.accentColor === 'doom'
-          ? '#080B0A'
-          : '#0B0E11';
+      const darkHex = settings.tacticalMetalMode
+        ? '#0B0D11'
+        : settings.accentColor === 'cyberpunk'
+        ? '#07080F'
+        : settings.accentColor === 'doom'
+        ? '#080B0A'
+        : '#0B0E11';
       metaTheme.setAttribute('content', isRaster ? '#FFFFFF' : isLight ? '#F5F6F8' : darkHex);
     }
-  }, [settings.themeMode, settings.accentColor, settings.rasterWhiteMode, settings.frostSkatersMode, activeTab]);
+  }, [
+    settings.themeMode,
+    settings.accentColor,
+    settings.rasterWhiteMode,
+    settings.frostSkatersMode,
+    settings.tacticalMetalMode,
+    activeTab,
+  ]);
 
   const handleToggleRasterWhite = useCallback(() => {
     const next = !settings.rasterWhiteMode;
@@ -951,6 +966,8 @@ export default function App() {
   return (
     <div
       className={`h-[100dvh] w-full bg-[#F5F6F8] dark:bg-[#0B0E11] text-slate-900 dark:text-slate-100 flex overflow-hidden transition-colors duration-200 relative ${
+        settings.tacticalMetalMode ? 'tactical-app-root' : ''
+      } ${
         screenPrankEffect === 'tilt'
           ? 'chibi-prank-tilt'
           : screenPrankEffect === 'shake'
@@ -958,8 +975,41 @@ export default function App() {
           : ''
       }`}
     >
+      {/* Interlocking Moving Mechanical Gears + Brushed Plate Background (Tactical Protocol) */}
+      <TacticalMechanicalBg active={Boolean(settings.tacticalMetalMode)} />
+
+      {/* Tactical Protocol Subtle Crimson Ambient Rim */}
+      {settings.tacticalMetalMode && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+        >
+          <div
+            className="absolute -top-28 left-1/2 -translate-x-1/2 w-[38rem] h-72 rounded-full opacity-35 blur-3xl"
+            style={{
+              background:
+                'radial-gradient(ellipse, rgba(220, 38, 38, 0.34) 0%, rgba(127, 29, 29, 0.14) 52%, transparent 76%)',
+            }}
+          />
+          <div
+            className="absolute -bottom-32 -left-24 w-80 h-80 rounded-full opacity-25 blur-3xl"
+            style={{
+              background:
+                'radial-gradient(circle, rgba(239, 68, 68, 0.28) 0%, transparent 72%)',
+            }}
+          />
+          <div
+            className="absolute -bottom-32 -right-24 w-80 h-80 rounded-full opacity-25 blur-3xl"
+            style={{
+              background:
+                'radial-gradient(circle, rgba(239, 68, 68, 0.26) 0%, transparent 72%)',
+            }}
+          />
+        </div>
+      )}
+
       {/* Cloak of Doom Subtle Ambient Drape (when Dr. Doom theme is active) */}
-      {!settings.rasterWhiteMode && settings.accentColor === 'doom' && settings.themeMode !== 'light' && (
+      {!settings.tacticalMetalMode && !settings.rasterWhiteMode && settings.accentColor === 'doom' && settings.themeMode !== 'light' && (
         <div
           aria-hidden="true"
           className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
@@ -989,7 +1039,7 @@ export default function App() {
       )}
       {/* Desktop Left Sidebar */}
       <aside
-        className={`hidden ${
+        className={`hidden relative z-10 ${
           sidebarCollapsed ? 'lg:hidden' : 'lg:flex lg:flex-col'
         } w-80 shrink-0 border-r border-slate-200/90 dark:border-white/[0.08] bg-[#F5F6F8] dark:bg-[#0B0E11]`}
       >
@@ -1105,6 +1155,41 @@ export default function App() {
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
+              onClick={() => {
+                const next = !settings.tacticalMetalMode;
+                handleUpdateSettings(
+                  next
+                    ? { tacticalMetalMode: true, themeMode: 'dark', rasterWhiteMode: false }
+                    : { tacticalMetalMode: false }
+                );
+              }}
+              title="Toggle full Tactical Protocol (Brushed Gunmetal + Crimson HUD)"
+              className={`min-h-[40px] px-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] ${
+                settings.tacticalMetalMode
+                  ? 'bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] text-[var(--accent-on-solid)]'
+                  : 'bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-slate-200/90 dark:border-white/[0.08] text-slate-700 dark:text-slate-200 apple-card'
+              }`}
+            >
+              <Fingerprint className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">
+                {settings.tacticalMetalMode ? 'Tactical ON' : 'Tactical HUD'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setTacticalLocked(true)}
+              title="Open Biometric Slide-to-Unlock Lock Screen"
+              className="min-h-[40px] px-2.5 rounded-xl bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-slate-200/90 dark:border-white/[0.08] text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] apple-card"
+            >
+              <Lock className="w-3.5 h-3.5 shrink-0 text-[var(--accent-text)]" />
+              <span className="truncate">Lock Screen</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
               onClick={handleToggleRasterWhite}
               title="Toggle Raster Editorial White Mode (Color-shifting + Border Loading)"
               className={`min-h-[40px] px-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] ${
@@ -1138,9 +1223,12 @@ export default function App() {
       </aside>
 
       {/* Main Content Area */}
-      <main className={`flex-1 flex flex-col min-w-0 w-full overflow-hidden h-full relative ${(tabMorphing || rasterBurst) && settings.rasterWhiteMode ? 'raster-border-active' : ''}`}>
+      <main className={`flex-1 flex flex-col min-w-0 w-full overflow-hidden h-full relative z-10 ${(tabMorphing || rasterBurst) && settings.rasterWhiteMode ? 'raster-border-active' : ''}`}>
         {settings.rasterWhiteMode && (
           <div aria-hidden="true" className="raster-edge-rail shrink-0" />
+        )}
+        {settings.tacticalMetalMode && (
+          <div aria-hidden="true" className="tactical-edge-rail shrink-0" />
         )}
         {!isOnline && (
           <div className="bg-amber-500/15 border-b border-amber-500/30 px-4 py-1.5 text-xs text-amber-800 dark:text-amber-200 flex items-center justify-center gap-2">
@@ -1224,6 +1312,7 @@ export default function App() {
                 onClearAllChats={handleClearAllChats}
                 onRestoreFullBackup={handleRestoreFullBackup}
                 onOpenChibiSetup={() => setChibiSetupNonce((n) => n + 1)}
+                onLaunchLockScreen={() => setTacticalLocked(true)}
               />
             </Suspense>
           )}
@@ -1265,6 +1354,7 @@ export default function App() {
                   onOpenJanitorMaker={handleOpenJanitorTab}
                   onOpenEntertainment={handleOpenEntertainmentTab}
                   onOpenSettings={handleOpenSettingsTab}
+                  onLaunchLockScreen={() => setTacticalLocked(true)}
                 />
               </div>
             </>
@@ -1295,6 +1385,7 @@ export default function App() {
               onOpenJanitorMaker={handleOpenJanitorTab}
               onOpenEntertainment={handleOpenEntertainmentTab}
               onOpenSettings={handleOpenSettingsTab}
+              onLaunchLockScreen={() => setTacticalLocked(true)}
             />
           )}
         </div>
@@ -1303,7 +1394,7 @@ export default function App() {
         {activeTab !== 'chat' && (
           <nav
             aria-label="Primary navigation"
-            className="lg:hidden bg-white/88 dark:bg-[#13181E]/92 backdrop-blur-xl border-t border-slate-200/85 dark:border-white/[0.08] pb-safe shrink-0"
+            className="tactical-bottom-nav lg:hidden bg-white/88 dark:bg-[#13181E]/92 backdrop-blur-xl border-t border-slate-200/85 dark:border-white/[0.08] pb-safe shrink-0"
           >
             <div className="grid grid-cols-7 h-16 items-center">
               <button
@@ -1456,6 +1547,13 @@ export default function App() {
         onTriggerScreenPrank={setScreenPrankEffect}
         openSetupNonce={chibiSetupNonce}
       />
+
+      <TacticalLockScreen
+        open={tacticalLocked}
+        onUnlock={() => setTacticalLocked(false)}
+      />
+
+      <TacticalSparkLayer active={Boolean(settings.tacticalMetalMode)} />
     </div>
   );
 }

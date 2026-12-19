@@ -676,7 +676,8 @@ export const AppBuilderTab: React.FC<AppBuilderTabProps> = ({
   const [repoMode, setRepoMode] = useState<'existing' | 'new'>('new');
   const [selectedRepoFull, setSelectedRepoFull] = useState('');
   const [newRepoName, setNewRepoName] = useState('');
-  const [newRepoPrivate, setNewRepoPrivate] = useState(false);
+  const [newRepoPrivate, setNewRepoPrivate] = useState(true);
+  const codeHealthRef = useRef<HTMLDivElement>(null);
   const [commitMessage, setCommitMessage] = useState('Update app from ArevirVan AI Builder');
   const [includeApkWorkflow, setIncludeApkWorkflow] = useState(true);
   const [pushingGh, setPushingGh] = useState(false);
@@ -1659,7 +1660,11 @@ User request: ${m.content}`;
                           onClick={() => {
                             setRightPane('code');
                             setMobilePane('code');
+                            setTimeout(() => {
+                              codeHealthRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                            }, 80);
                           }}
+                          title="Tap to view all detected code issues"
                           className="min-h-[32px] px-2.5 rounded-xl bg-rose-500/12 border border-rose-500/30 text-xs font-semibold text-rose-700 dark:text-rose-300 flex items-center gap-1.5"
                         >
                           <AlertCircle className="w-3.5 h-3.5" />
@@ -2176,7 +2181,7 @@ User request: ${m.content}`;
 
         {/* Code Health & Error Detection Banner */}
         {htmlCode && (
-          <div className="px-3 pt-2.5 shrink-0 min-w-0 space-y-2">
+          <div ref={codeHealthRef} className="px-3 pt-2.5 shrink-0 min-w-0 space-y-2">
             {totalIssueCount > 0 ? (
               <div className="rounded-2xl bg-rose-500/10 border border-rose-500/30 p-3 space-y-2 min-w-0">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">

@@ -742,6 +742,9 @@ jobs:
           npm install
           npx cap add android
           cp android-overrides/MainActivity.java android/app/src/main/java/com/arevirvan/aiapp/MainActivity.java
+          if [ -f "android/app/src/main/AndroidManifest.xml" ]; then
+            sed -i 's/android:allowBackup="true"/android:allowBackup="false"/g' android/app/src/main/AndroidManifest.xml
+          fi
           npx cap sync android
       - name: Apply VanArevir AI App Icon
         run: |

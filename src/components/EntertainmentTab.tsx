@@ -512,13 +512,13 @@ RULES:
   }, [currentFeed?.games, subfilter, liveQuery]);
 
   return (
-    <div className="h-full flex flex-col bg-[#F5F6F8] dark:bg-[#0B0E11] overflow-hidden">
+    <div className="tactical-transparent-bg h-full flex flex-col bg-[#F5F6F8] dark:bg-[#0B0E11] overflow-hidden">
       {/* Header & Intelligent Search / AI Scout Bar */}
       <header className="shrink-0 bg-white/90 dark:bg-[#13181E]/95 backdrop-blur-xl border-b border-slate-200/85 dark:border-white/[0.08] px-4 py-3">
         <div className="max-w-7xl mx-auto space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-border)] flex items-center justify-center shrink-0">
+              <div className="tactical-radar-emblem w-9 h-9 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-border)] flex items-center justify-center shrink-0">
                 <Disc3 className="w-5 h-5 text-[var(--accent-text)]" />
               </div>
               <div className="min-w-0">
@@ -541,17 +541,19 @@ RULES:
               </button>
               <button
                 type="button"
+                data-spark="true"
                 onClick={() => void loadFeed(category, activeQuery, true)}
                 disabled={loading}
-                className="min-h-[40px] px-3.5 rounded-xl bg-slate-100 dark:bg-[#1A2129] hover:bg-slate-200/80 dark:hover:bg-[#232D38] border border-slate-200/85 dark:border-white/[0.08] text-xs font-medium text-slate-800 dark:text-slate-100 flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50 transition-colors"
+                className="tactical-mech-btn min-h-[40px] px-3.5 rounded-xl bg-slate-100 dark:bg-[#1A2129] hover:bg-slate-200/80 dark:hover:bg-[#232D38] border border-slate-200/85 dark:border-white/[0.08] text-xs font-medium text-slate-800 dark:text-slate-100 flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50 transition-colors"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-[var(--accent-text)]' : ''}`} />
                 <span>Refresh</span>
               </button>
               <button
                 type="button"
+                data-spark="true"
                 onClick={() => setScoutOpen((v) => !v)}
-                className={`min-h-[40px] px-4 rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                className={`tactical-mech-btn min-h-[40px] px-4 rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
                   scoutOpen
                     ? 'bg-[var(--accent-solid)] text-[var(--accent-on-solid)]'
                     : 'bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[var(--accent-text)] hover:opacity-90'
@@ -565,13 +567,14 @@ RULES:
 
           {/* Primary Category Switcher + Live Filter Input */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
-            <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-[#0B0E11] border border-slate-200/80 dark:border-white/[0.06]">
+            <div className="tactical-seg-track flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-[#0B0E11] border border-slate-200/80 dark:border-white/[0.06]">
               {SECTION_TABS.map(({ id, label, Icon }) => {
                 const active = category === id;
                 return (
                   <button
                     key={id}
                     type="button"
+                    data-spark="true"
                     onClick={() => handleSelectCategory(id)}
                     className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
                       active
@@ -593,8 +596,9 @@ RULES:
               }}
               className="flex items-center gap-2 flex-1 md:max-w-md"
             >
-              <div className="frost-input-shell flex-1 flex items-center gap-2 rounded-xl bg-slate-100 dark:bg-[#0B0E11] border border-slate-200/85 dark:border-white/[0.08] px-3 min-h-[40px]">
+              <div className="frost-input-shell tactical-search-shell relative flex-1 flex items-center gap-2 rounded-xl bg-slate-100 dark:bg-[#0B0E11] border border-slate-200/85 dark:border-white/[0.08] px-3 min-h-[40px]">
                 <FrostSkatersOverlay compact />
+                <span aria-hidden="true" data-frost-layer="tactical" className="tactical-focus-line" />
                 <Search className="w-4 h-4 text-slate-400 shrink-0" />
                 <input
                   type="text"
@@ -841,10 +845,14 @@ RULES:
                         {filteredMusic.map((track, idx) => (
                           <div
                             key={`${track.rank}-${track.title}-${idx}`}
-                            className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/80 dark:hover:bg-white/[0.03] transition-colors"
+                            className="tactical-track-row px-4 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/80 dark:hover:bg-white/[0.03] transition-colors"
                           >
                             <div className="flex items-center gap-3 min-w-0 flex-1">
-                              <div className="w-10 text-right font-mono tabular-nums shrink-0">
+                              <div
+                                className={`tactical-rank-badge w-10 text-right font-mono tabular-nums shrink-0 ${
+                                  track.rank <= 3 ? 'tactical-rank-top' : ''
+                                }`}
+                              >
                                 <div className="text-sm font-bold text-slate-900 dark:text-white">
                                   #{track.rank}
                                 </div>
@@ -887,15 +895,16 @@ RULES:
                             </div>
 
                             <div className="flex items-center gap-1.5 shrink-0">
-                              <button
+                                <button
                                 type="button"
+                                data-spark="true"
                                 onClick={() =>
                                   void runIntelligentScout(
                                     `Tell me about "${track.title}" by ${track.artist} on Spotify Philippines chart, lyrics meaning, viral origin, and latest updates.`,
                                     'music'
                                   )
                                 }
-                                className="min-h-[38px] px-2.5 rounded-xl bg-slate-100 dark:bg-[#1A2129] hover:bg-slate-200 dark:hover:bg-[#232D38] text-xs font-medium text-[var(--accent-text)] whitespace-nowrap"
+                                className="tactical-mech-btn min-h-[38px] px-2.5 rounded-xl bg-slate-100 dark:bg-[#1A2129] hover:bg-slate-200 dark:hover:bg-[#232D38] text-xs font-medium text-[var(--accent-text)] whitespace-nowrap"
                               >
                                 Scout
                               </button>
@@ -903,7 +912,7 @@ RULES:
                                 href={track.url}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="min-h-[38px] min-w-[38px] rounded-xl bg-slate-100 dark:bg-[#1A2129] hover:bg-slate-200 dark:hover:bg-[#232D38] text-slate-600 dark:text-slate-300 flex items-center justify-center"
+                                className="tactical-mech-btn min-h-[38px] min-w-[38px] rounded-xl bg-slate-100 dark:bg-[#1A2129] hover:bg-slate-200 dark:hover:bg-[#232D38] text-slate-600 dark:text-slate-300 flex items-center justify-center"
                                 aria-label={`Open ${track.title}`}
                               >
                                 <ExternalLink className="w-4 h-4" />

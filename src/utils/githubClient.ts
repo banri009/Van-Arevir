@@ -73,13 +73,24 @@ function githubHeaders(token: string): HeadersInit {
 }
 
 async function parseGithubError(res: Response, fallback: string): Promise<string> {
+  let apiMessage = '';
   try {
     const data = (await res.json()) as { message?: string };
-    if (data?.message) return `${data.message} (${res.status})`;
+    if (data?.message) apiMessage = data.message;
   } catch {
-    // ignore JSON error
+    // ignore JSON parse errors
   }
-  return `${fallback} (${res.status})`;
+
+  if (res.status === 401) {
+    return 'GitHub token rejected or expired (401). Update your token in Settings → GitHub Push Token.';
+  }
+  if (res.status === 403) {
+    return `Permission denied by GitHub (403${apiMessage ? `: ${apiMessage}` : ''}). Make sure your token has "repo" and "workflow" scopes (or Contents + Workflows Read & Write).`;
+  }
+  if (res.status === 404) {
+    return `Repository or workflow not found (404). Check the repo name and ensure your token has "repo" and "workflow" permissions enabled.`;
+  }
+  return apiMessage ? `${apiMessage} (${res.status})` : `${fallback} (${res.status})`;
 }
 
 export async function verifyGithubToken(token: string): Promise<GithubUser> {

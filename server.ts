@@ -1078,6 +1078,103 @@ async function startServer() {
     }
   });
 
+  app.post('/api/scrape-images', async (req, res) => {
+    try {
+      const rawUrl = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
+      if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) {
+        return res.status(400).json({ error: 'Enter a valid http:// or https:// website URL.' });
+      }
+
+      const { response, finalUrl } = await fetchWithSafeRedirects(rawUrl, 4, 8000);
+      if (!response.ok) {
+        return res.status(502).json({ error: `Website returned HTTP ${response.status}` });
+      }
+
+      const ct = (response.headers.get('content-type') || '').toLowerCase();
+      // If user pasted a direct image/GIF URL, return it immediately
+      if (ct.startsWith('image/')) {
+        return res.json({
+          sourceUrl: finalUrl,
+          pageTitle: '',
+          images: [{ url: finalUrl, alt: 'Direct image', isGif: ct.includes('gif') || /\.gif(\?|$)/i.test(finalUrl) }],
+        });
+      }
+
+      if (!ct.includes('text/html') && !ct.includes('application/xhtml')) {
+        return res.status(400).json({ error: 'Link did not return an HTML webpage or image.' });
+      }
+
+      const html = (await response.text()).slice(0, 600_000);
+      const $ = cheerio.load(html);
+      const pageTitle = $('title').first().text().trim().slice(0, 120);
+
+      const seen = new Set<string>();
+      const images: Array<{ url: string; alt: string; isGif: boolean }> = [];
+
+      const addCandidate = (raw: string | undefined, alt = '') => {
+        if (!raw) return;
+        const trimmed = raw.trim().replace(/^['"]|['"]$/g, '');
+        if (!trimmed || trimmed.startsWith('data:') || /^\/?favicon/i.test(trimmed)) return;
+        if (/sprite|spacer|1x1|pixel\.|tracking|analytics|blank\.gif/i.test(trimmed)) return;
+        try {
+          const abs = new URL(trimmed, finalUrl).toString();
+          if (!/^https?:\/\//i.test(abs)) return;
+          if (seen.has(abs)) return;
+          seen.add(abs);
+          const isGif = /\.gif(\?|#|$)/i.test(abs) || /format=gif/i.test(abs);
+          images.push({ url: abs, alt: alt.trim().slice(0, 80), isGif });
+        } catch {
+          // skip invalid URL
+        }
+      };
+
+      // Prioritize og:image / twitter:image
+      $('meta[property="og:image"], meta[name="twitter:image"], meta[property="og:image:url"]').each((_, el) => {
+        addCandidate($(el).attr('content'), 'Featured image');
+      });
+
+      // Standard img tags + lazy-loading attributes
+      $('img').each((_, el) => {
+        const node = $(el);
+        const alt = node.attr('alt') || '';
+        addCandidate(node.attr('src'), alt);
+        addCandidate(node.attr('data-src'), alt);
+        addCandidate(node.attr('data-original'), alt);
+        addCandidate(node.attr('data-lazy-src'), alt);
+        const srcset = node.attr('srcset') || node.attr('data-srcset');
+        if (srcset) {
+          const first = srcset.split(',').pop()?.trim().split(/\s+/)[0];
+          addCandidate(first, alt);
+        }
+      });
+
+      // Inline CSS background URLs and <source>
+      $('source[srcset]').each((_, el) => {
+        const first = ($(el).attr('srcset') || '').split(',').pop()?.trim().split(/\s+/)[0];
+        addCandidate(first, 'Media source');
+      });
+
+      // Direct .gif/.webp/.png/.jpg links found in raw HTML
+      const regexMatches = html.match(/https?:\/\/[^\s"'<>()]+\.(?:gif|webp|png|jpe?g)(?:\?[^\s"'<>()]*)?/gi) || [];
+      for (const m of regexMatches) {
+        if (images.length >= 48) break;
+        addCandidate(m, /\.gif/i.test(m) ? 'GIF' : 'Image');
+      }
+
+      // Put GIFs first, then normal images
+      images.sort((a, b) => Number(b.isGif) - Number(a.isGif));
+
+      return res.json({
+        sourceUrl: finalUrl,
+        pageTitle,
+        images: images.slice(0, 36),
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to extract images from website.';
+      return res.status(400).json({ error: message });
+    }
+  });
+
   app.post('/api/extract-pdf', async (req, res) => {
     try {
       const base64Data = typeof req.body?.base64Data === 'string' ? req.body.base64Data : '';
@@ -1764,6 +1861,9 @@ async function startServer() {
       } else if (scope === 'all') {
         searchTasks.push(
           runDdgSearch(`${topicKeywords ? `${topicKeywords} ` : ''}free LLM API official trial base_url`, 5)
+        );
+        searchTasks.push(
+          runDdgSearch(`OrcaRouter AgentRouter OpenRouter free AI API router base_url phcorner github`, 4)
         );
         searchTasks.push(
           runDdgSearch(`t.me habr linux.do free AI API trial credits OpenRouter SiliconFlow`, 4)

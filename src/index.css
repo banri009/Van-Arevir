@@ -818,6 +818,813 @@
   animation: frost-glint-sweep 9s linear infinite;
 }
 
+/* =========================================================
+   TACTICAL PROTOCOL — BRUSHED METAL & CRIMSON MOTION SYSTEM
+   ========================================================= */
+@keyframes tactical-bio-breathe {
+  0%, 100% {
+    opacity: 0.42;
+    transform: scale(0.985);
+  }
+  50% {
+    opacity: 0.92;
+    transform: scale(1.02);
+  }
+}
+
+@keyframes tactical-bio-breathe-outer {
+  0%, 100% {
+    opacity: 0.25;
+    transform: scale(0.97) rotate(0deg);
+  }
+  50% {
+    opacity: 0.62;
+    transform: scale(1.03) rotate(12deg);
+  }
+}
+
+@keyframes tactical-tick-spin-idle {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes tactical-laser-sweep {
+  0% {
+    transform: translateY(-10%);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(112%);
+    opacity: 0;
+  }
+}
+
+@keyframes tactical-msg-glide {
+  0% {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes tactical-send-pulse {
+  0% {
+    transform: rotate(45deg) scale(1);
+    opacity: 0.72;
+  }
+  100% {
+    transform: rotate(45deg) scale(1.92);
+    opacity: 0;
+  }
+}
+
+@keyframes tactical-chevron-wave {
+  0%, 100% {
+    opacity: 0.22;
+    transform: translateX(0);
+  }
+  50% {
+    opacity: 0.95;
+    transform: translateX(3px);
+  }
+}
+
+@keyframes tactical-live-dot {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
+/* Brushed gunmetal background texture */
+.tactical-brushed-metal {
+  background-color: #0c0f14;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.012) 0px,
+      rgba(255, 255, 255, 0.012) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    radial-gradient(ellipse at 50% 0%, rgba(220, 38, 38, 0.14) 0%, transparent 55%),
+    linear-gradient(165deg, #161a21 0%, #0b0d11 48%, #101318 100%);
+}
+
+/* Dot-grid glass panel used in License ID card */
+.tactical-dot-grid {
+  background-image:
+    radial-gradient(rgba(239, 68, 68, 0.16) 1px, transparent 1px),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.01) 50%, rgba(220, 38, 38, 0.06) 100%);
+  background-size: 9px 9px, 100% 100%;
+}
+
+/* Chamfered tactical card corners */
+.tactical-chamfer {
+  clip-path: polygon(
+    12px 0%,
+    calc(100% - 12px) 0%,
+    100% 12px,
+    100% calc(100% - 12px),
+    calc(100% - 12px) 100%,
+    12px 100%,
+    0% calc(100% - 12px),
+    0% 12px
+  );
+}
+
+.tactical-ring-inner {
+  animation: tactical-bio-breathe 3.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.tactical-ring-outer {
+  animation: tactical-bio-breathe-outer 5.2s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.tactical-ticks-idle {
+  animation: tactical-tick-spin-idle 32s linear infinite;
+  will-change: transform;
+}
+
+.tactical-ticks-align {
+  transform: rotate(0deg) !important;
+  animation: none !important;
+  transition: transform 420ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tactical-laser-beam {
+  animation: tactical-laser-sweep 1.25s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.tactical-chevron-1 { animation: tactical-chevron-wave 1.6s ease-in-out infinite 0s; }
+.tactical-chevron-2 { animation: tactical-chevron-wave 1.6s ease-in-out infinite 0.14s; }
+.tactical-chevron-3 { animation: tactical-chevron-wave 1.6s ease-in-out infinite 0.28s; }
+.tactical-chevron-4 { animation: tactical-chevron-wave 1.6s ease-in-out infinite 0.42s; }
+
+/* App-wide Tactical Protocol Theme Override when toggled ON */
+:root[data-tactical="on"],
+:root.dark[data-tactical="on"] {
+  color-scheme: dark;
+  --bg-canvas: #090b0f;
+  --bg-surface: #12161d;
+  --bg-elevated: #191f28;
+  --border-hairline: rgba(255, 255, 255, 0.09);
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --accent-solid: #dc2626;
+  --accent-hover: #ef4444;
+  --accent-soft: rgba(220, 38, 38, 0.16);
+  --accent-border: rgba(239, 68, 68, 0.48);
+  --accent-text: #f87171;
+  --accent-bubble: #1b1316;
+  --accent-glow: rgba(239, 68, 68, 0.38);
+  --accent-on-solid: #ffffff;
+}
+
+@keyframes tactical-rail-sweep {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+@keyframes tactical-panel-scan {
+  0% {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+  40% {
+    opacity: 0.18;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+
+@keyframes tactical-border-glow {
+  0%, 100% {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.09),
+      0 0 0 1px rgba(239, 68, 68, 0.16),
+      0 10px 26px rgba(0, 0, 0, 0.48);
+  }
+  50% {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.13),
+      0 0 0 1px rgba(239, 68, 68, 0.34),
+      0 12px 30px rgba(220, 38, 38, 0.16);
+  }
+}
+
+/* Full-viewport brushed dark gunmetal chassis */
+:root[data-tactical="on"] html,
+:root[data-tactical="on"] body,
+:root[data-tactical="on"] main,
+:root[data-tactical="on"] .tactical-app-root {
+  background-color: #090b0f !important;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.011) 0px,
+      rgba(255, 255, 255, 0.011) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    radial-gradient(ellipse at 50% 0%, rgba(220, 38, 38, 0.14) 0%, transparent 52%),
+    linear-gradient(180deg, #0f1319 0%, #090b0f 48%, #0d0f14 100%) !important;
+  color: #f1f5f9;
+}
+
+/* Subtle crimson laser edge rail along top of main viewport */
+.tactical-edge-rail {
+  height: 2px;
+  width: 100%;
+  background-image: linear-gradient(
+    90deg,
+    rgba(220, 38, 38, 0.12) 0%,
+    rgba(239, 68, 68, 0.85) 28%,
+    #fca5a5 50%,
+    rgba(239, 68, 68, 0.85) 72%,
+    rgba(220, 38, 38, 0.12) 100%
+  );
+  background-size: 200% 100%;
+  box-shadow: 0 0 12px rgba(239, 68, 68, 0.7);
+  animation: tactical-rail-sweep 3.2s linear infinite;
+  pointer-events: none;
+  z-index: 30;
+}
+
+/* Brand wordmark in Tactical mode */
+:root[data-tactical="on"] .raster-brand {
+  font-family: 'Space Grotesk', 'Outfit', sans-serif !important;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-shadow: 0 0 14px rgba(239, 68, 68, 0.25);
+}
+
+/* Sidebar & Mobile Bottom Navigation — Brushed Gunmetal Command Rails */
+:root[data-tactical="on"] aside {
+  background-color: #0b0e13 !important;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.012) 0px,
+      rgba(255, 255, 255, 0.012) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    linear-gradient(180deg, #13171f 0%, #0a0c10 100%) !important;
+  border-color: rgba(239, 68, 68, 0.22) !important;
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.04), 8px 0 28px rgba(0, 0, 0, 0.48);
+}
+
+:root[data-tactical="on"] aside > div:first-child,
+:root[data-tactical="on"] aside > div:last-child {
+  background: linear-gradient(180deg, rgba(22, 27, 35, 0.9), rgba(11, 14, 19, 0.92)) !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+:root[data-tactical="on"] header {
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.012) 0px,
+      rgba(255, 255, 255, 0.012) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    linear-gradient(180deg, rgba(23, 27, 34, 0.94) 0%, rgba(12, 15, 20, 0.92) 100%) !important;
+  border-bottom: 1px solid rgba(239, 68, 68, 0.28) !important;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 8px 24px rgba(0, 0, 0, 0.42);
+}
+
+:root[data-tactical="on"] nav[aria-label="Primary navigation"] {
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.012) 0px,
+      rgba(255, 255, 255, 0.012) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    linear-gradient(180deg, rgba(19, 23, 30, 0.96) 0%, rgba(10, 12, 16, 0.98) 100%) !important;
+  border-top: 1px solid rgba(239, 68, 68, 0.3) !important;
+  box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.55);
+}
+
+:root[data-tactical="on"] nav[aria-label="Primary navigation"] button[class*="font-semibold"] {
+  position: relative;
+  color: #fca5a5 !important;
+  text-shadow: 0 0 10px rgba(239, 68, 68, 0.55);
+}
+
+:root[data-tactical="on"] nav[aria-label="Primary navigation"] button[class*="font-semibold"]::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 20%;
+  right: 20%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #ef4444, transparent);
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.85);
+}
+
+/* Global cards, panels, modals, settings blocks & list items */
+:root[data-tactical="on"] .apple-card {
+  background-color: #13171f !important;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.012) 0px,
+      rgba(255, 255, 255, 0.012) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    linear-gradient(160deg, #191e27 0%, #10141b 100%) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+  border-radius: 12px !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 8px 22px rgba(0, 0, 0, 0.42) !important;
+  transition: border-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root[data-tactical="on"] .apple-card:hover,
+:root[data-tactical="on"] .apple-card:focus-within {
+  border-color: rgba(239, 68, 68, 0.42) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 0 0 1px rgba(239, 68, 68, 0.2),
+    0 12px 26px rgba(0, 0, 0, 0.55) !important;
+}
+
+/* Primary accent solid buttons get metallic crimson gradient */
+:root[data-tactical="on"] button[class*="bg-[var(--accent-solid)]"]:not(:disabled) {
+  background-image: linear-gradient(135deg, #ef4444 0%, #b91c1c 65%, #7f1d1d 100%) !important;
+  border: 1px solid rgba(254, 202, 202, 0.36) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 0 16px rgba(220, 38, 38, 0.34) !important;
+}
+
+:root[data-tactical="on"] button[class*="bg-[var(--accent-solid)]"]:not(:disabled):active {
+  transform: scale(0.95);
+}
+
+/* Recessed gunmetal inputs, search bars & selects across all tabs */
+:root[data-tactical="on"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+:root[data-tactical="on"] select,
+:root[data-tactical="on"] textarea:not(.tactical-composer-shell textarea) {
+  background-color: #0b0e13 !important;
+  border-color: rgba(255, 255, 255, 0.11) !important;
+  color: #f1f5f9 !important;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45);
+  transition: border-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root[data-tactical="on"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus,
+:root[data-tactical="on"] select:focus,
+:root[data-tactical="on"] textarea:not(.tactical-composer-shell textarea):focus {
+  border-color: rgba(239, 68, 68, 0.65) !important;
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.45),
+    0 2px 12px -2px rgba(239, 68, 68, 0.52) !important;
+}
+
+/* Chamfered Tactical Message Bubbles (matching mockup right phone) */
+:root[data-tactical="on"] .chat-message-item {
+  animation: tactical-msg-glide 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+:root[data-tactical="on"] .tactical-msg-user {
+  border-radius: 4px !important;
+  background:
+    radial-gradient(rgba(239, 68, 68, 0.12) 1px, transparent 1px),
+    linear-gradient(145deg, #27171a 0%, #161114 60%, #111318 100%) !important;
+  background-size: 9px 9px, 100% 100% !important;
+  border: 1px solid rgba(239, 68, 68, 0.55) !important;
+  clip-path: polygon(
+    10px 0%,
+    100% 0%,
+    100% calc(100% - 10px),
+    calc(100% - 10px) 100%,
+    0% 100%,
+    0% 10px
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(254, 202, 202, 0.14),
+    0 8px 22px rgba(0, 0, 0, 0.48),
+    0 0 14px rgba(220, 38, 38, 0.18) !important;
+}
+
+:root[data-tactical="on"] .tactical-msg-assistant {
+  position: relative;
+  border-radius: 10px;
+  padding: 12px 14px;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.01) 0px,
+      rgba(255, 255, 255, 0.01) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    linear-gradient(155deg, rgba(24, 29, 38, 0.92) 0%, rgba(14, 17, 23, 0.9) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-left: 2px solid rgba(239, 68, 68, 0.72);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 10px 26px rgba(0, 0, 0, 0.42);
+}
+
+/* Smooth 12px glide when switching tabs */
+:root[data-tactical="on"] .tactical-tab-pane {
+  animation: tactical-msg-glide 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Tactical crimson-metal scrollbar */
+:root[data-tactical="on"] ::-webkit-scrollbar-thumb {
+  background: rgba(239, 68, 68, 0.34);
+  border-radius: 9999px;
+}
+
+:root[data-tactical="on"] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(239, 68, 68, 0.6);
+}
+
+/* Tactical brushed-metal chatbar & expanding center-out focus glow line */
+.tactical-focus-line {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 99px;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(239, 68, 68, 0.72) 25%,
+    #ff4d4f 50%,
+    rgba(239, 68, 68, 0.72) 75%,
+    transparent 100%
+  );
+  box-shadow: 0 0 12px rgba(239, 68, 68, 0.75);
+  transform: scaleX(0);
+  transform-origin: center;
+  transition: transform 320ms cubic-bezier(0.16, 1, 0.3, 1), opacity 220ms ease;
+  z-index: 4;
+}
+
+:root[data-tactical="on"] .tactical-composer-shell {
+  position: relative;
+  border-radius: 14px !important;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.015) 0px,
+      rgba(255, 255, 255, 0.015) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    linear-gradient(180deg, #171b22 0%, #101318 100%) !important;
+  border-color: rgba(255, 255, 255, 0.13) !important;
+  animation: tactical-border-glow 4.2s ease-in-out infinite;
+}
+
+:root[data-tactical="on"] .tactical-composer-shell:focus-within .tactical-focus-line {
+  opacity: 1;
+  transform: scaleX(1);
+}
+
+:root[data-tactical="on"] .tactical-composer-shell textarea {
+  color: #f1f5f9 !important;
+}
+
+:root[data-tactical="on"] .tactical-composer-shell textarea::placeholder {
+  color: rgba(148, 163, 184, 0.72) !important;
+}
+
+/* Diamond Send Button + 150ms inward press + pulse ring */
+:root[data-tactical="on"] .tactical-send-btn {
+  position: relative;
+  border-radius: 10px !important;
+  width: 36px !important;
+  height: 36px !important;
+  min-width: 36px !important;
+  min-height: 36px !important;
+  margin: 4px !important;
+  transform: rotate(45deg) scale(1);
+  background: linear-gradient(135deg, #ef4444 0%, #991b1b 100%) !important;
+  border: 1px solid rgba(254, 202, 202, 0.45);
+  box-shadow:
+    0 0 16px rgba(239, 68, 68, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 180ms ease;
+}
+
+:root[data-tactical="on"] .tactical-send-btn > svg {
+  transform: rotate(-45deg);
+}
+
+:root[data-tactical="on"] .tactical-send-btn:active:not(:disabled) {
+  transform: rotate(45deg) scale(0.86);
+}
+
+:root[data-tactical="on"] .tactical-send-btn:disabled {
+  background: #1e232b !important;
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+  color: #64748b !important;
+}
+
+.tactical-send-pulse-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+  border: 1.5px solid #ef4444;
+  pointer-events: none;
+  animation: tactical-send-pulse 460ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* ============================================================================
+   INTERLOCKING MECHANICAL GEARS + SPARKS + FULL REDESIGN (SETTINGS/RADAR/NAV)
+   ============================================================================ */
+@keyframes tactical-gear-cw {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes tactical-gear-ccw {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes tactical-radar-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Keep main shell & tab scroll containers translucent so interlocking gears show behind cards */
+:root[data-tactical="on"] main,
+:root[data-tactical="on"] .tactical-transparent-bg {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+/* Semi-translucent brushed gunmetal cards across EVERY tab (Settings, Radar, Builder, Creator, APK) */
+:root[data-tactical="on"] div[class*="dark:bg-[#13181E]"].rounded-2xl,
+:root[data-tactical="on"] section[class*="dark:bg-[#13181E]"].rounded-2xl,
+:root[data-tactical="on"] article[class*="dark:bg-[#13181E]"].rounded-2xl,
+:root[data-tactical="on"] .apple-card {
+  background-color: rgba(15, 19, 26, 0.88) !important;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.012) 0px,
+      rgba(255, 255, 255, 0.012) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    linear-gradient(160deg, rgba(25, 31, 41, 0.9) 0%, rgba(12, 15, 21, 0.88) 100%) !important;
+  border-color: rgba(255, 255, 255, 0.11) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 10px 26px rgba(0, 0, 0, 0.45) !important;
+}
+
+:root[data-tactical="on"] .tactical-sticky-bar {
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.012) 0px,
+      rgba(255, 255, 255, 0.012) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    linear-gradient(180deg, rgba(16, 20, 27, 0.94) 0%, rgba(10, 13, 18, 0.88) 100%) !important;
+  border-bottom: 1px solid rgba(239, 68, 68, 0.25) !important;
+}
+
+/* Machined Segmented Controls (Settings | Memory | Customize & Radar Categories) */
+:root[data-tactical="on"] .tactical-seg-track {
+  background: rgba(8, 10, 14, 0.86) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: 12px !important;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.58), 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+:root[data-tactical="on"] .tactical-seg-pill {
+  background: linear-gradient(180deg, #2a1518 0%, #160e11 100%) !important;
+  border: 1px solid rgba(239, 68, 68, 0.55) !important;
+  border-radius: 9px !important;
+  box-shadow:
+    inset 0 1px 0 rgba(254, 202, 202, 0.18),
+    0 0 14px rgba(220, 38, 38, 0.28) !important;
+}
+
+/* HERO-LIC style Stat Tiles inside Full App Backup & Restore */
+:root[data-tactical="on"] .tactical-stat-tile {
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px !important;
+  background-color: rgba(11, 14, 19, 0.9) !important;
+  background-image:
+    radial-gradient(rgba(239, 68, 68, 0.16) 1px, transparent 1px),
+    linear-gradient(145deg, rgba(25, 31, 40, 0.85) 0%, rgba(10, 13, 18, 0.95) 100%) !important;
+  background-size: 8px 8px, 100% 100% !important;
+  border: 1px solid rgba(255, 255, 255, 0.11) !important;
+  border-left: 2px solid rgba(239, 68, 68, 0.65) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    inset 4px 0 12px rgba(220, 38, 38, 0.12) !important;
+  transition: border-color 180ms ease, transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root[data-tactical="on"] .tactical-stat-tile:hover {
+  border-color: rgba(239, 68, 68, 0.45) !important;
+  transform: translateY(-1px);
+}
+
+/* Entertainment Radar emblem & search focus line */
+:root[data-tactical="on"] .tactical-radar-emblem {
+  border-radius: 10px !important;
+  background: linear-gradient(145deg, #271215, #110c0f) !important;
+  border: 1px solid rgba(239, 68, 68, 0.58) !important;
+  box-shadow: 0 0 16px rgba(220, 38, 38, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+:root[data-tactical="on"] .tactical-radar-emblem svg {
+  animation: tactical-radar-spin 12s linear infinite;
+}
+
+:root[data-tactical="on"] .tactical-search-shell {
+  background: rgba(9, 11, 16, 0.9) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 12px !important;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+
+:root[data-tactical="on"] .tactical-search-shell:focus-within {
+  border-color: rgba(239, 68, 68, 0.48) !important;
+}
+
+:root[data-tactical="on"] .tactical-search-shell:focus-within .tactical-focus-line {
+  opacity: 1;
+  transform: scaleX(1);
+}
+
+:root[data-tactical="on"] .tactical-search-shell input {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+/* Entertainment Radar track rows & top 3 rank glow badges */
+:root[data-tactical="on"] .tactical-track-row {
+  position: relative;
+  border-left: 2px solid transparent;
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+
+:root[data-tactical="on"] .tactical-track-row:hover {
+  background: linear-gradient(90deg, rgba(220, 38, 38, 0.12) 0%, rgba(255, 255, 255, 0.02) 48%, transparent 100%) !important;
+  border-left-color: rgba(239, 68, 68, 0.78);
+}
+
+:root[data-tactical="on"] .tactical-rank-top > div:first-child {
+  color: #fca5a5 !important;
+  text-shadow: 0 0 10px rgba(239, 68, 68, 0.65);
+}
+
+/* Machined Brushed-Steel Secondary Action Buttons (Scout, Refresh, Details, etc.) */
+:root[data-tactical="on"] .tactical-mech-btn {
+  border-radius: 10px !important;
+  background: linear-gradient(180deg, rgba(30, 36, 46, 0.92) 0%, rgba(16, 20, 27, 0.94) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 4px 12px rgba(0, 0, 0, 0.35);
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root[data-tactical="on"] .tactical-mech-btn:hover:not(:disabled) {
+  border-color: rgba(239, 68, 68, 0.48) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0 12px rgba(220, 38, 38, 0.24);
+}
+
+:root[data-tactical="on"] .tactical-mech-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+/* Upgraded Tactical Bottom Nav with Vertical Steel Dividers & Diamond Top Glow */
+:root[data-tactical="on"] .tactical-bottom-nav > div {
+  position: relative;
+}
+
+:root[data-tactical="on"] .tactical-bottom-nav button {
+  position: relative;
+  border-right: 1px solid rgba(255, 255, 255, 0.04);
+  transition: color 180ms ease, background-color 180ms ease;
+}
+
+:root[data-tactical="on"] .tactical-bottom-nav button:last-child {
+  border-right: none;
+}
+
+:root[data-tactical="on"] .tactical-bottom-nav button[class*="font-semibold"] {
+  background: linear-gradient(180deg, rgba(220, 38, 38, 0.18) 0%, transparent 90%);
+  color: #fca5a5 !important;
+  text-shadow: 0 0 10px rgba(239, 68, 68, 0.6);
+}
+
+:root[data-tactical="on"] .tactical-bottom-nav button[class*="font-semibold"]::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  background: #ff6b6b;
+  transform: translateX(-50%) rotate(45deg);
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.95);
+}
+
+/* Machined Metallic Tactical Switches (AppleSwitch) */
+:root[data-tactical="on"] .tactical-switch {
+  border-radius: 8px !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  background: linear-gradient(180deg, #0b0d12 0%, #171c24 100%) !important;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.65);
+}
+
+:root[data-tactical="on"] .tactical-switch[aria-checked="true"] {
+  border-color: rgba(239, 68, 68, 0.72) !important;
+  background: linear-gradient(90deg, #7f1d1d 0%, #dc2626 55%, #ef4444 100%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 0 14px rgba(239, 68, 68, 0.45);
+}
+
+:root[data-tactical="on"] .tactical-switch-thumb {
+  border-radius: 6px !important;
+  background: linear-gradient(180deg, #f8fafc 0%, #cbd5e1 100%) !important;
+  border: 1px solid rgba(15, 23, 42, 0.35);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 2px 6px rgba(0, 0, 0, 0.45) !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+:root[data-tactical="on"] .tactical-switch[aria-checked="true"] .tactical-switch-thumb::after {
+  content: '';
+  width: 4px;
+  height: 10px;
+  border-radius: 2px;
+  background: #ef4444;
+  box-shadow: 0 0 6px rgba(239, 68, 68, 0.9);
+}
+
 /* Reduced motion support */
 @media (prefers-reduced-motion: reduce) {
   *,

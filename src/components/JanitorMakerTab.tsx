@@ -1478,13 +1478,35 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
               </div>
 
               {/* Seed Idea Textarea */}
-              <textarea
-                value={activeDraft.idea}
-                onChange={(e) => patchActiveDraft({ idea: e.target.value })}
-                rows={3}
-                placeholder="Optional seed idea (or leave blank and just click concept tags + Generate Ideas)... e.g. Original dark-fantasy betrayal where {{user}} returns as a 23yo disgraced knight, or university anime AU (19+)..."
-                className="w-full rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200 dark:border-white/[0.08] px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-[var(--accent-border)] resize-y"
-              />
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-end gap-1.5">
+                  <button
+                    type="button"
+                    disabled={!activeDraft.idea.trim()}
+                    onClick={() => handleCopy('idea', activeDraft.idea)}
+                    className="min-h-[28px] px-2 rounded-lg bg-slate-100 dark:bg-[#0B0E11] border border-slate-200 dark:border-white/[0.08] text-[11px] font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1 disabled:opacity-40"
+                  >
+                    {copiedKey === 'idea' ? <Check className="w-3 h-3 text-[var(--accent-text)]" /> : <Copy className="w-3 h-3" />}
+                    <span>{copiedKey === 'idea' ? 'Copied' : 'Copy'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!activeDraft.idea}
+                    onClick={() => patchActiveDraft({ idea: '' })}
+                    className="min-h-[28px] px-2 rounded-lg bg-slate-100 dark:bg-[#0B0E11] border border-slate-200 dark:border-white/[0.08] text-[11px] font-medium text-rose-500 flex items-center gap-1 disabled:opacity-40"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    <span>Clear</span>
+                  </button>
+                </div>
+                <textarea
+                  value={activeDraft.idea}
+                  onChange={(e) => patchActiveDraft({ idea: e.target.value })}
+                  rows={3}
+                  placeholder="Optional seed idea (or leave blank and just click concept tags + Generate Ideas)... e.g. Original dark-fantasy betrayal where {{user}} returns as a 23yo disgraced knight, or university anime AU (19+)..."
+                  className="w-full rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200 dark:border-white/[0.08] px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-[var(--accent-border)] resize-y"
+                />
+              </div>
 
               {/* Mode / Depth / Lore / Action Buttons */}
               <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -1686,7 +1708,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                     value={tweakInput}
                     onChange={(e) => setTweakInput(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !e.shiftKey) {
+                      if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                         e.preventDefault();
                         void applyRevisionInstruction(tweakInput, true);
                       }
@@ -1694,6 +1716,16 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                     placeholder="Ask AI to tweak this bot (e.g. add another 21+ character, darker betrayal twist, more lewd tension)..."
                     className="flex-1 min-h-[40px] rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200 dark:border-white/[0.08] px-3 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-[var(--accent-border)]"
                   />
+                  {tweakInput && (
+                    <button
+                      type="button"
+                      onClick={() => setTweakInput('')}
+                      aria-label="Clear tweak instruction"
+                      className="min-h-[40px] px-2.5 rounded-xl bg-slate-100 dark:bg-[#0B0E11] border border-slate-200 dark:border-white/[0.08] text-slate-400 hover:text-rose-500 shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => void applyRevisionInstruction(tweakInput, true)}
@@ -1813,6 +1845,15 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                         </>
                       )}
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => patchActiveDraft({ title: '' })}
+                      disabled={!activeDraft.title}
+                      aria-label="Clear title"
+                      className="min-h-[30px] px-2 rounded-lg bg-slate-100 dark:bg-[#0B0E11] hover:bg-slate-200 dark:hover:bg-[#1A2129] border border-slate-200 dark:border-white/[0.08] text-rose-500 flex items-center disabled:opacity-40"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
                   </div>
                 </div>
                 <input
@@ -1861,6 +1902,15 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                           <span>Copy</span>
                         </>
                       )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => patchActiveDraft({ chatName: '' })}
+                      disabled={!activeDraft.chatName}
+                      aria-label="Clear chat name"
+                      className="min-h-[30px] px-2 rounded-lg bg-slate-100 dark:bg-[#0B0E11] hover:bg-slate-200 dark:hover:bg-[#1A2129] border border-slate-200 dark:border-white/[0.08] text-rose-500 flex items-center disabled:opacity-40"
+                    >
+                      <Trash2 className="w-3 h-3" />
                     </button>
                   </div>
                 </div>
@@ -1953,7 +2003,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
             <FieldEditorCard
               id="jbot-initial"
               label="Initial Message"
-              hint="Opening scenes separated by ⸻ ending right before {{user}} acts — switch or generate alternate opening scenarios"
+              hint="One continuous scene (*Location. Day, Time.*), short alternating *action beats* &quot;dialogue&quot;, ending right before {{user}} acts"
               tokens={tokenStats.initialMessage}
               value={activeDraft.initialMessage}
               rows={12}
@@ -2019,7 +2069,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                       value={altScenarioAngle}
                       onChange={(e) => setAltScenarioAngle(e.target.value)}
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter' && !e.shiftKey) {
+                        if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                           e.preventDefault();
                           void handleGenerateNewScenarioTab();
                         }
@@ -2843,7 +2893,7 @@ export const JanitorMakerTab: React.FC<JanitorMakerTabProps> = ({
                 value={testerInput}
                 onChange={(e) => setTesterInput(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault();
                     void handleTesterSend(false);
                   }
@@ -3005,6 +3055,17 @@ const FieldEditorCard: React.FC<FieldEditorCardProps> = ({
                 <span>Copy</span>
               </>
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onChange('')}
+            disabled={!value}
+            title={`Clear ${label}`}
+            className="min-h-[32px] px-2.5 rounded-lg bg-slate-100 dark:bg-[#0B0E11] hover:bg-rose-500/10 border border-slate-200 dark:border-white/[0.08] text-[11px] font-medium text-rose-500 flex items-center gap-1 disabled:opacity-40"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Clear</span>
           </button>
         </div>
       </div>
