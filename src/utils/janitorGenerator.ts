@@ -42,6 +42,7 @@ export const JANITOR_CONCEPT_TAGS: Array<{ label: string; group: 'source' | 'ton
   { label: 'Comedy', group: 'genre' },
   { label: 'Mystery', group: 'genre' },
   { label: 'Horror', group: 'genre' },
+  { label: 'Game', group: 'genre' },
 ];
 
 export const JANITOR_AGE_SAFEGUARD_RULE = `MANDATORY 18+ / 19+ AGE SAFEGUARD (NON-NEGOTIABLE):

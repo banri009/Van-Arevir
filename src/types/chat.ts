@@ -49,6 +49,15 @@ export interface PromptPreset {
   quickPrompt?: string;
 }
 
+export interface ModelPromptConfig {
+  enabled: boolean;
+  presetId: string | null;
+  lastTestStatus?: 'ok' | 'fail';
+  lastTestedAt?: number;
+  lastTestLatencyMs?: number;
+  lastTestError?: string;
+}
+
 export type ModelCapabilityId =
   | 'vision'
   | 'image-gen'
@@ -96,6 +105,7 @@ export interface AppSettings {
   systemPrompt: string;
   globalMemory: string;
   promptPresets: PromptPreset[];
+  modelPromptConfigs?: Record<string, ModelPromptConfig>;
   maxJsonChars: number;
   contextWindowTokens: number;
   webSearchEnabled: boolean;

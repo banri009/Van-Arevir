@@ -65,6 +65,8 @@ import {
   verifyGithubToken,
 } from '../utils/githubClient';
 import { SYNTAX_THEMES } from '../utils/syntaxThemes';
+import { applyModelPresetToSystemPrompt } from '../utils/promptPresetUtils';
+import { ModelPromptPresetControl } from './ModelPromptPresetControl';
 import {
   clearApkStudioSession,
   loadApkStudioSession,
@@ -778,9 +780,12 @@ export const ApkStudioTab: React.FC<ApkStudioTabProps> = ({
       id: 'apk-sys-tweak',
       role: 'system',
       timestamp: Date.now(),
-      content: `You are an expert Android & WebView APK code editor.
+      content: applyModelPresetToSystemPrompt(
+        `You are an expert Android & WebView APK code editor.
 The user wants to tweak or improve a file inside an APK (${bundle?.fileName || 'app.apk'}, framework: ${bundle?.framework || 'Android'}).
 Return ONLY the complete updated file content inside a single fenced code block (no extra prose outside unless a 1-line note before it). Preserve valid syntax and existing behavior while cleanly applying the requested improvement.`,
+        settings
+      ),
     };
 
     const userMsg: ChatMessage = {
@@ -845,8 +850,10 @@ ${instruction}`,
       id: 'apk-sys-audit',
       role: 'system',
       timestamp: Date.now(),
-      content:
+      content: applyModelPresetToSystemPrompt(
         'You are a senior Android & Capacitor/WebView APK engineer. Give concise, practical, actionable recommendations tailored specifically to this inspected APK package.',
+        settings
+      ),
     };
 
     const userMsg: ChatMessage = {
@@ -912,7 +919,8 @@ ${instruction}`,
         id: 'apk-sys-apply-all',
         role: 'system',
         timestamp: Date.now(),
-        content: `You are an automated Android & Capacitor/WebView APK patch generator.
+        content: applyModelPresetToSystemPrompt(
+          `You are an automated Android & Capacitor/WebView APK patch generator.
 Apply every practical, safe improvement recommended for this APK.
 Return ONLY a single valid JSON object (no markdown commentary outside JSON) with this exact shape:
 {
@@ -937,6 +945,8 @@ Rules:
 1. Only include files from the provided snapshots in "fileUpdates". Preserve all script/link module references and app functionality—improve viewport/safe-area/theme/CSP meta tags or Capacitor security config cleanly.
 2. Omit any field in "androidTweaks" you don't want changed. Never break required INTERNET permission.
 3. Ensure "content" is complete, valid HTML or JSON.`,
+          settings
+        ),
       };
 
       const userMsg: ChatMessage = {
@@ -1400,6 +1410,13 @@ Rules:
           </div>
 
           <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            <ModelPromptPresetControl
+              settings={settings}
+              onUpdateSettings={onUpdateSettings}
+              workspaceLabel="APK Studio"
+              compact
+            />
+
             <button
               type="button"
               onClick={() => apkInputRef.current?.click()}

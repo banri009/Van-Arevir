@@ -11,6 +11,7 @@ import {
   MicOff,
   Package,
   Plus,
+  SlidersHorizontal,
   Square,
   X,
 } from 'lucide-react';
@@ -22,6 +23,7 @@ import {
   getShortModelName,
 } from '../utils/aiClient';
 import { FrostSkatersOverlay } from './FrostSkatersOverlay';
+import { PromptStatusDot } from './ModelPromptPresetControl';
 
 export interface ExternalDraft {
   text: string;
@@ -43,6 +45,10 @@ interface ChatComposerProps {
   onToggleWebSearch: () => void;
   onSelectSystemPrompt: (systemPrompt: string) => void;
   onOpenAttachSheet: () => void;
+  presetEnabled?: boolean;
+  presetTestStatus?: 'ok' | 'fail';
+  presetName?: string;
+  onOpenPresetTester?: () => void;
 }
 
 const EXCEL_QUICK_TASKS = [
@@ -102,6 +108,10 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
     onToggleWebSearch,
     onSelectSystemPrompt,
     onOpenAttachSheet,
+    presetEnabled,
+    presetTestStatus,
+    presetName,
+    onOpenPresetTester,
   }) => {
     const [input, setInput] = useState('');
     const [showPromptMenu, setShowPromptMenu] = useState(false);
@@ -431,13 +441,30 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
                 <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
                   Prompt Library & Personas
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setShowPromptMenu(false)}
-                  className="text-slate-400 hover:text-slate-800 dark:hover:text-white"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-1.5">
+                  {onOpenPresetTester && (
+                    <button
+                      type="button"
+                      data-spark="true"
+                      onClick={() => {
+                        setShowPromptMenu(false);
+                        onOpenPresetTester();
+                      }}
+                      className="min-h-[28px] px-2.5 rounded-lg bg-slate-100 dark:bg-[#1A2129] hover:bg-[var(--accent-soft)] border border-slate-200/80 dark:border-white/[0.1] text-[11px] font-medium text-slate-700 dark:text-slate-200 flex items-center gap-1.5 transition-colors"
+                    >
+                      <PromptStatusDot status={presetTestStatus} enabled={presetEnabled} />
+                      <SlidersHorizontal className="w-3 h-3" />
+                      <span>Test / Edit</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowPromptMenu(false)}
+                    className="text-slate-400 hover:text-slate-800 dark:hover:text-white"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
               <div className="max-h-52 overflow-y-auto divide-y divide-slate-100 dark:divide-white/[0.05] mt-1">
                 {promptPresets.map((preset) => {
@@ -642,14 +669,28 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
               <button
                 type="button"
                 onClick={() => setShowPromptMenu((s) => !s)}
+                title={
+                  presetTestStatus === 'ok'
+                    ? `Prompt test working${presetName ? ` (${presetName})` : ''}`
+                    : presetTestStatus === 'fail'
+                    ? `Prompt test failed${presetName ? ` (${presetName})` : ''} — tap Prompts to inspect`
+                    : presetEnabled
+                    ? `Preset ON${presetName ? `: ${presetName}` : ''}`
+                    : 'Prompt Library & Personas'
+                }
                 className={`min-h-[32px] px-2.5 rounded-full border text-[11px] font-medium flex items-center gap-1.5 whitespace-nowrap transition-all ${
                   showPromptMenu
                     ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent-text)]'
+                    : presetTestStatus === 'ok'
+                    ? 'bg-emerald-500/12 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                    : presetTestStatus === 'fail'
+                    ? 'bg-rose-500/12 border-rose-500/40 text-rose-700 dark:text-rose-300'
                     : 'bg-white dark:bg-[#13181E] border-slate-200/90 dark:border-white/[0.08] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 apple-card'
                 }`}
               >
                 <BookOpen className="w-3.5 h-3.5" />
                 <span>Prompts</span>
+                <PromptStatusDot status={presetTestStatus} enabled={presetEnabled} />
               </button>
 
               <button
@@ -667,22 +708,56 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
               </button>
             </div>
 
-            {input.trim() && (
-              <div className="flex items-center gap-1.5 shrink-0">
-                {(input.length >= 180 || input.split('\n').length >= 5) && (
-                  <button
-                    type="button"
-                    onClick={handlePackInputAsFile}
-                    className="min-h-[28px] px-2 rounded-lg bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-[var(--accent-border)] text-[11px] font-medium text-[var(--accent-text)] whitespace-nowrap apple-card"
-                  >
-                    Make File
-                  </button>
-                )}
-                <span className="text-[11px] font-mono text-slate-500 tabular-nums">
-                  ~{estimateTokens(input)} tok
-                </span>
-              </div>
-            )}
+            <div className="flex items-center gap-1.5 shrink-0">
+              {input.trim() && (
+                <>
+                  {(input.length >= 180 || input.split('\n').length >= 5) && (
+                    <button
+                      type="button"
+                      onClick={handlePackInputAsFile}
+                      className="min-h-[28px] px-2 rounded-lg bg-white dark:bg-[#13181E] hover:bg-slate-50 dark:hover:bg-[#1A2129] border border-[var(--accent-border)] text-[11px] font-medium text-[var(--accent-text)] whitespace-nowrap apple-card"
+                    >
+                      Make File
+                    </button>
+                  )}
+                  <span className="text-[11px] font-mono text-slate-500 tabular-nums">
+                    ~{estimateTokens(input)} tok
+                  </span>
+                </>
+              )}
+
+              {onOpenPresetTester && (
+                <button
+                  type="button"
+                  data-spark="true"
+                  onClick={onOpenPresetTester}
+                  aria-label="Open prompt preset tester"
+                  title={
+                    presetTestStatus === 'ok'
+                      ? `Prompt working${presetName ? ` (${presetName})` : ''} — tap to re-test`
+                      : presetTestStatus === 'fail'
+                      ? `Prompt not working${presetName ? ` (${presetName})` : ''} — tap to inspect`
+                      : presetEnabled
+                      ? `Preset ON${presetName ? ` (${presetName})` : ''} — tap to test`
+                      : 'No prompt test yet — tap to configure & test'
+                  }
+                  className={`min-h-[30px] px-2 rounded-full border flex items-center gap-1.5 text-[10px] font-semibold transition-all active:scale-95 ${
+                    presetTestStatus === 'ok'
+                      ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-700 dark:text-emerald-300'
+                      : presetTestStatus === 'fail'
+                      ? 'bg-rose-500/15 border-rose-500/45 text-rose-700 dark:text-rose-300'
+                      : 'bg-white dark:bg-[#13181E] border-slate-200/90 dark:border-white/[0.1] text-slate-500 dark:text-slate-400 apple-card'
+                  }`}
+                >
+                  <PromptStatusDot status={presetTestStatus} enabled={presetEnabled} />
+                  {presetTestStatus === 'ok'
+                    ? 'OK'
+                    : presetTestStatus === 'fail'
+                    ? 'FAIL'
+                    : 'TEST'}
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Input Pill Bar */}

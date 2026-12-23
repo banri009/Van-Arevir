@@ -76,6 +76,8 @@ import {
 import { copyTextToClipboard } from '../utils/clipboard';
 import {
   exportAllConversationsAsJson,
+  getDefaultAllChatsJsonName,
+  getDefaultFullBackupJsonName,
   SavedBackupResult,
   saveFullAppBackupWithFallbacks,
   shareBackupJsonFile,
@@ -89,6 +91,7 @@ import {
 import { AppleSwitch } from './AppleSwitch';
 import { ChibiCharacterSvg } from './ChibiCharacterSvg';
 import { FrostSkatersOverlay } from './FrostSkatersOverlay';
+import { JsonRenameModal } from './JsonRenameModal';
 
 type SettingsSubTab = 'settings' | 'memory' | 'customize';
 
@@ -192,6 +195,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const [copiedBackupJson, setCopiedBackupJson] = useState(false);
   const [pasteRestoreOpen, setPasteRestoreOpen] = useState(false);
   const [pasteRestoreText, setPasteRestoreText] = useState('');
+  const [jsonExportMode, setJsonExportMode] = useState<'full' | 'chats' | null>(null);
   const backupFileRef = React.useRef<HTMLInputElement>(null);
 
   const [newPresetName, setNewPresetName] = useState('');
@@ -503,30 +507,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         <button
           type="button"
           disabled={isSavingBackup}
-          onClick={() => {
-            void (async () => {
-              setIsSavingBackup(true);
-              setBackupError('');
-              setBackupStatus('');
-              try {
-                const res = await saveFullAppBackupWithFallbacks(conversations, settings);
-                if (res.status === 'cancelled') {
-                  setIsSavingBackup(false);
-                  return;
-                }
-                setLastSavedBackup(res);
-                setBackupStatus(
-                  `${res.filename} (${res.sizeLabel}) — ${res.locationHint} Keep this file private; it includes your API keys & tokens.`
-                );
-              } catch (err) {
-                setBackupError(
-                  err instanceof Error ? err.message : 'Could not build full backup JSON.'
-                );
-              } finally {
-                setIsSavingBackup(false);
-              }
-            })();
-          }}
+          data-spark="true"
+          onClick={() => setJsonExportMode('full')}
           className="min-h-[44px] px-3.5 rounded-xl bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
         >
           {isSavingBackup ? <Loader2 className="w-4 h-4 animate-spin shrink-0" /> : <Download className="w-4 h-4 shrink-0" />}
@@ -2216,7 +2198,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             <section className="rounded-2xl bg-white dark:bg-[#13181E] border border-slate-200/85 dark:border-white/[0.08] divide-y divide-slate-100 dark:divide-white/[0.06] overflow-hidden apple-card">
               <button
                 type="button"
-                onClick={() => exportAllConversationsAsJson(conversations)}
+                data-spark="true"
+                onClick={() => setJsonExportMode('chats')}
                 disabled={conversations.length === 0}
                 className="w-full min-h-[52px] px-4 flex items-center justify-between text-sm font-medium text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.03] disabled:opacity-40"
               >
@@ -2277,6 +2260,59 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         initialTab={discoveryTab}
         onClose={() => setDiscoveryOpen(false)}
         onPickProvider={handlePickDiscoveredProvider}
+      />
+
+      <JsonRenameModal
+        open={jsonExportMode !== null}
+        title={jsonExportMode === 'full' ? 'Save Full Backup As' : 'Export All Chats As'}
+        description={
+          jsonExportMode === 'full'
+            ? 'Rename your full app backup JSON before saving.'
+            : 'Rename your chats export JSON before saving.'
+        }
+        defaultFilename={
+          jsonExportMode === 'full'
+            ? getDefaultFullBackupJsonName()
+            : getDefaultAllChatsJsonName()
+        }
+        confirmLabel={jsonExportMode === 'full' ? 'Save Backup' : 'Export Chats'}
+        onCancel={() => setJsonExportMode(null)}
+        onConfirm={(finalFilename) => {
+          const mode = jsonExportMode;
+          setJsonExportMode(null);
+          if (mode === 'chats') {
+            exportAllConversationsAsJson(conversations, finalFilename);
+            return;
+          }
+          if (mode === 'full') {
+            void (async () => {
+              setIsSavingBackup(true);
+              setBackupError('');
+              setBackupStatus('');
+              try {
+                const res = await saveFullAppBackupWithFallbacks(
+                  conversations,
+                  settings,
+                  finalFilename
+                );
+                if (res.status === 'cancelled') {
+                  setIsSavingBackup(false);
+                  return;
+                }
+                setLastSavedBackup(res);
+                setBackupStatus(
+                  `${res.filename} (${res.sizeLabel}) — ${res.locationHint} Keep this file private; it includes your API keys & tokens.`
+                );
+              } catch (err) {
+                setBackupError(
+                  err instanceof Error ? err.message : 'Could not build full backup JSON.'
+                );
+              } finally {
+                setIsSavingBackup(false);
+              }
+            })();
+          }
+        }}
       />
     </div>
   );

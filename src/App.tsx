@@ -43,6 +43,7 @@ import {
   scanAvailableModels,
   sendChatRequest,
 } from './utils/aiClient';
+import { getEffectiveChatSettings } from './utils/promptPresetUtils';
 import { useOnlineStatus, usePWAInstall } from './hooks/usePWAInstall';
 import { ChatTab } from './components/ChatTab';
 import { ChatsTab } from './components/ChatsTab';
@@ -572,7 +573,7 @@ export default function App() {
       try {
         const finalResult = await sendChatRequest(
           requestMessages,
-          settings,
+          getEffectiveChatSettings(settings),
           {
             signal: controller.signal,
             onUpdate: (partial) => {
@@ -1520,6 +1521,8 @@ export default function App() {
             onSelectModel={(modelId) => handleUpdateSettings({ model: modelId })}
             onAddCustomModel={handleAddCustomModel}
             onOpenSettings={() => setActiveTab('settings')}
+            settings={settings}
+            onUpdateSettings={handleUpdateSettings}
           />
         )}
 

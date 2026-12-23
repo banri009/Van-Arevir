@@ -13,9 +13,11 @@ import {
   exportConversationAsJson,
   exportConversationAsPng,
   exportConversationAsText,
+  getDefaultConversationJsonName,
 } from '../utils/exportUtils';
 import { ArevirSmileyAvatar } from './ArevirSmileyAvatar';
 import { FrostSkatersOverlay } from './FrostSkatersOverlay';
+import { JsonRenameModal } from './JsonRenameModal';
 
 interface ChatsTabProps {
   conversations: Conversation[];
@@ -61,6 +63,7 @@ export const ChatsTab: React.FC<ChatsTabProps> = ({
   const [query, setQuery] = useState('');
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
   const [importStatus, setImportStatus] = useState('');
+  const [renameTargetConv, setRenameTargetConv] = useState<Conversation | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
 
   const filtered = useMemo(() => {
@@ -296,7 +299,7 @@ export const ChatsTab: React.FC<ChatsTabProps> = ({
                             <button
                               type="button"
                               onClick={() => {
-                                exportConversationAsJson(conv);
+                                setRenameTargetConv(conv);
                                 setMenuOpenId(null);
                               }}
                               className="w-full min-h-[40px] px-3.5 flex items-center gap-2.5 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]"
@@ -349,6 +352,24 @@ export const ChatsTab: React.FC<ChatsTabProps> = ({
           })
         )}
       </div>
+
+      <JsonRenameModal
+        open={Boolean(renameTargetConv)}
+        title="Export Chat as JSON"
+        description="Rename this conversation backup before saving."
+        defaultFilename={
+          renameTargetConv ? getDefaultConversationJsonName(renameTargetConv) : 'conversation.json'
+        }
+        confirmLabel="Export JSON"
+        onCancel={() => setRenameTargetConv(null)}
+        onConfirm={(finalFilename) => {
+          if (renameTargetConv) {
+            const savedAs = exportConversationAsJson(renameTargetConv, finalFilename);
+            setImportStatus(`Saved ${savedAs}`);
+          }
+          setRenameTargetConv(null);
+        }}
+      />
     </div>
   );
 };

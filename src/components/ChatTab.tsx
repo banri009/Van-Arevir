@@ -45,10 +45,12 @@ import {
 import { estimateConversationTokens, getShortModelName } from '../utils/aiClient';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { exportImageAttachment } from '../utils/exportUtils';
+import { resolveActiveModelPreset } from '../utils/promptPresetUtils';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArevirSmileyAvatar } from './ArevirSmileyAvatar';
 import { ChatComposer, ExternalDraft } from './ChatComposer';
 import { MarkdownRenderer } from './MarkdownRenderer';
+import { ModelPromptPresetControl } from './ModelPromptPresetControl';
 import { ScrollableJsonCard } from './ScrollableJsonCard';
 import { ThinkingDrawer } from './ThinkingDrawer';
 
@@ -827,6 +829,12 @@ export const ChatTab: React.FC<ChatTabProps> = memo(
     const [visibleCount, setVisibleCount] = useState<number>(INITIAL_VISIBLE_MESSAGES);
     const [showScrollDown, setShowScrollDown] = useState(false);
     const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
+    const [presetModalOpen, setPresetModalOpen] = useState(false);
+
+    const activeModelPreset = useMemo(
+      () => resolveActiveModelPreset(settings, settings.model),
+      [settings]
+    );
 
     const scrollContainerRef = useRef<HTMLDivElement>(null);
     const streamContentRef = useRef<HTMLDivElement>(null);
@@ -1093,6 +1101,15 @@ export const ChatTab: React.FC<ChatTabProps> = memo(
               >
                 <Fingerprint className="w-4 h-4" />
               </button>
+
+              <ModelPromptPresetControl
+                settings={settings}
+                onUpdateSettings={onUpdateSettings}
+                workspaceLabel="Chat"
+                compact
+                controlledOpen={presetModalOpen}
+                onControlledOpenChange={setPresetModalOpen}
+              />
 
               <button
                 type="button"
@@ -1494,6 +1511,10 @@ export const ChatTab: React.FC<ChatTabProps> = memo(
           onToggleWebSearch={handleToggleWebSearch}
           onSelectSystemPrompt={handleSelectSystemPrompt}
           onOpenAttachSheet={onOpenAttachSheet}
+          presetEnabled={activeModelPreset.enabled}
+          presetTestStatus={activeModelPreset.config.lastTestStatus}
+          presetName={activeModelPreset.preset?.name}
+          onOpenPresetTester={() => setPresetModalOpen(true)}
         />
 
         {/* Image Lightbox */}

@@ -3,9 +3,10 @@ import { Highlight } from 'prism-react-renderer';
 import { Check, Copy, Download, Eye, EyeOff, KeyRound, Maximize2, Minimize2, Search, X } from 'lucide-react';
 import { SyntaxThemeId } from '../types/chat';
 import { SYNTAX_THEMES } from '../utils/syntaxThemes';
-import { exportJsonSnippet } from '../utils/exportUtils';
+import { exportJsonSnippet, sanitizeJsonFilename } from '../utils/exportUtils';
 import { validateJsonDetailed } from '../utils/aiClient';
 import { copyTextToClipboard, extractApiKeysFromText } from '../utils/clipboard';
+import { JsonRenameModal } from './JsonRenameModal';
 
 interface ScrollableJsonCardProps {
   title: string;
@@ -36,6 +37,7 @@ export const ScrollableJsonCard: React.FC<ScrollableJsonCardProps> = memo(({
   const [showSearch, setShowSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [visibleLimit, setVisibleLimit] = useState(CHUNK_SIZE);
+  const [renameOpen, setRenameOpen] = useState(false);
 
   const detectedKeys = useMemo(() => extractApiKeysFromText(content), [content]);
 
@@ -99,7 +101,14 @@ export const ScrollableJsonCard: React.FC<ScrollableJsonCardProps> = memo(({
     }
   };
 
+  const isJsonLike =
+    language.toLowerCase() === 'json' || /\.json$/i.test((title || '').trim());
+
   const handleDownload = () => {
+    if (isJsonLike) {
+      setRenameOpen(true);
+      return;
+    }
     exportJsonSnippet(content, title || 'payload.json');
   };
 
@@ -372,6 +381,19 @@ export const ScrollableJsonCard: React.FC<ScrollableJsonCardProps> = memo(({
         )}
       </div>
       )}
+
+      <JsonRenameModal
+        open={renameOpen}
+        title="Save JSON Snippet As"
+        description="Choose a filename for this JSON export."
+        defaultFilename={sanitizeJsonFilename(title || 'payload.json', 'payload.json')}
+        confirmLabel="Export JSON"
+        onCancel={() => setRenameOpen(false)}
+        onConfirm={(finalFilename) => {
+          exportJsonSnippet(content, finalFilename);
+          setRenameOpen(false);
+        }}
+      />
     </div>
   );
 });

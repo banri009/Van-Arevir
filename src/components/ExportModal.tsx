@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Download, FileJson, FileText, Image as ImageIcon, X } from 'lucide-react';
 import { Conversation } from '../types/chat';
@@ -7,6 +7,9 @@ import {
   exportConversationAsPng,
   exportConversationAsText,
   exportImageAttachment,
+  getDefaultConversationJsonName,
+  sanitizeJsonFilename,
+  stripJsonExtension,
 } from '../utils/exportUtils';
 
 interface ExportModalProps {
@@ -22,6 +25,14 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 }) => {
   const [renderingPng, setRenderingPng] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
+  const [customJsonName, setCustomJsonName] = useState('');
+
+  useEffect(() => {
+    if (open && conversation) {
+      setCustomJsonName(stripJsonExtension(getDefaultConversationJsonName(conversation)));
+      setStatusMsg('');
+    }
+  }, [open, conversation]);
 
   const imageAttachments = useMemo(() => {
     if (!conversation) return [];
@@ -90,12 +101,40 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               </div>
             )}
 
+            <div className="mb-3 space-y-1.5">
+              <label
+                htmlFor="export-modal-json-name"
+                className="text-[11px] font-medium text-slate-600 dark:text-slate-300 flex items-center justify-between"
+              >
+                <span>JSON filename</span>
+                <span className="font-mono text-[10px] text-slate-400">
+                  {conversation
+                    ? sanitizeJsonFilename(customJsonName, getDefaultConversationJsonName(conversation))
+                    : ''}
+                </span>
+              </label>
+              <div className="tactical-focus-line relative flex items-center rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200/85 dark:border-white/[0.08] focus-within:border-[var(--accent-border)] overflow-hidden">
+                <input
+                  id="export-modal-json-name"
+                  type="text"
+                  value={customJsonName}
+                  onChange={(e) => setCustomJsonName(e.target.value)}
+                  placeholder="custom-chat-name"
+                  className="flex-1 min-w-0 min-h-[40px] bg-transparent px-3 text-xs font-mono text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none"
+                />
+                <span className="pr-3 text-[11px] font-mono font-semibold text-slate-400 shrink-0">
+                  .json
+                </span>
+              </div>
+            </div>
+
             <div className="space-y-2.5">
               <button
                 type="button"
+                data-spark="true"
                 onClick={() => {
-                  exportConversationAsJson(conversation);
-                  setStatusMsg('JSON file downloaded.');
+                  const savedAs = exportConversationAsJson(conversation, customJsonName);
+                  setStatusMsg(`JSON saved as ${savedAs}`);
                 }}
                 className="w-full min-h-[60px] rounded-2xl bg-slate-50 dark:bg-[#1A2129] hover:bg-slate-100 dark:hover:bg-[#212A34] border border-slate-200/85 dark:border-white/[0.08] px-4 py-3 flex items-center gap-3.5 text-left transition-colors"
               >

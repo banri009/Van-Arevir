@@ -275,6 +275,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   systemPrompt: DEFAULT_PROMPT_PRESETS[0].systemPrompt,
   globalMemory: '',
   promptPresets: DEFAULT_PROMPT_PRESETS,
+  modelPromptConfigs: {},
   maxJsonChars: 500000,
   contextWindowTokens: 128000,
   webSearchEnabled: true,
@@ -429,6 +430,51 @@ export function sanitizeSettings(rawInput: unknown): AppSettings {
       Array.isArray(parsed.promptPresets) && parsed.promptPresets.length > 0
         ? parsed.promptPresets
         : DEFAULT_PROMPT_PRESETS,
+    modelPromptConfigs:
+      parsed.modelPromptConfigs && typeof parsed.modelPromptConfigs === 'object'
+        ? Object.fromEntries(
+            Object.entries(parsed.modelPromptConfigs).filter(
+              ([k, v]) =>
+                Boolean(k) &&
+                v &&
+                typeof v === 'object' &&
+                typeof (v as { enabled?: unknown }).enabled === 'boolean'
+            ).map(([k, v]) => {
+              const cfg = v as {
+                enabled: boolean;
+                presetId?: unknown;
+                lastTestStatus?: unknown;
+                lastTestedAt?: unknown;
+                lastTestLatencyMs?: unknown;
+                lastTestError?: unknown;
+              };
+              const lastTestStatus =
+                cfg.lastTestStatus === 'ok' || cfg.lastTestStatus === 'fail'
+                  ? cfg.lastTestStatus
+                  : undefined;
+              return [
+                k,
+                {
+                  enabled: Boolean(cfg.enabled),
+                  presetId:
+                    typeof cfg.presetId === 'string' && cfg.presetId.trim()
+                      ? cfg.presetId
+                      : null,
+                  ...(lastTestStatus ? { lastTestStatus } : {}),
+                  ...(typeof cfg.lastTestedAt === 'number'
+                    ? { lastTestedAt: cfg.lastTestedAt }
+                    : {}),
+                  ...(typeof cfg.lastTestLatencyMs === 'number'
+                    ? { lastTestLatencyMs: cfg.lastTestLatencyMs }
+                    : {}),
+                  ...(typeof cfg.lastTestError === 'string'
+                    ? { lastTestError: cfg.lastTestError }
+                    : {}),
+                },
+              ];
+            })
+          )
+        : {},
     thinkingEffort: parsed.thinkingEffort || 'normal',
     maxJsonChars: typeof parsed.maxJsonChars === 'number' ? parsed.maxJsonChars : 500000,
     contextWindowTokens:
@@ -840,6 +886,10 @@ export async function restoreFullAppBackup(
         ...backup.settings,
         profiles: Array.from(mergedProfileMap.values()),
         promptPresets: Array.from(mergedPresetMap.values()),
+        modelPromptConfigs: {
+          ...(currentSettings.modelPromptConfigs || {}),
+          ...(backup.settings.modelPromptConfigs || {}),
+        },
         customModels: Array.from(mergedModelMap.values()),
         githubToken: backup.settings.githubToken?.trim()
           ? backup.settings.githubToken

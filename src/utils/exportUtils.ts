@@ -51,7 +51,39 @@ function safeSlug(text: string): string {
   );
 }
 
-export function exportConversationAsJson(conv: Conversation): void {
+export function stripJsonExtension(filename: string): string {
+  return filename.trim().replace(/\.json$/i, '');
+}
+
+export function sanitizeJsonFilename(raw: string, fallback = 'export.json'): string {
+  const safeFallback = fallback.toLowerCase().endsWith('.json') ? fallback : `${fallback}.json`;
+  const withoutExt = raw
+    .trim()
+    .replace(/\.json$/i, '')
+    .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^[.-]+|[.-]+$/g, '')
+    .slice(0, 80);
+  if (!withoutExt) return safeFallback;
+  return `${withoutExt}.json`;
+}
+
+export function getDefaultConversationJsonName(conv: Conversation): string {
+  return `${safeSlug(conv.title)}.json`;
+}
+
+export function getDefaultAllChatsJsonName(): string {
+  return `arevirvan-ai-backup-${new Date().toISOString().slice(0, 10)}.json`;
+}
+
+export function getDefaultFullBackupJsonName(): string {
+  return `arevirvan-full-backup-${new Date().toISOString().slice(0, 10)}.json`;
+}
+
+export function exportConversationAsJson(conv: Conversation, customFilename?: string): string {
+  const fallback = getDefaultConversationJsonName(conv);
+  const filename = customFilename ? sanitizeJsonFilename(customFilename, fallback) : fallback;
   const json = JSON.stringify(
     {
       app: 'ArevirVan Ai App',
@@ -63,11 +95,17 @@ export function exportConversationAsJson(conv: Conversation): void {
   );
   triggerDownload(
     new Blob([json], { type: 'application/json;charset=utf-8' }),
-    `${safeSlug(conv.title)}.json`
+    filename
   );
+  return filename;
 }
 
-export function exportAllConversationsAsJson(conversations: Conversation[]): void {
+export function exportAllConversationsAsJson(
+  conversations: Conversation[],
+  customFilename?: string
+): string {
+  const fallback = getDefaultAllChatsJsonName();
+  const filename = customFilename ? sanitizeJsonFilename(customFilename, fallback) : fallback;
   const json = JSON.stringify(
     {
       app: 'ArevirVan Ai App',
@@ -80,8 +118,9 @@ export function exportAllConversationsAsJson(conversations: Conversation[]): voi
   );
   triggerDownload(
     new Blob([json], { type: 'application/json;charset=utf-8' }),
-    `arevirvan-ai-backup-${new Date().toISOString().slice(0, 10)}.json`
+    filename
   );
+  return filename;
 }
 
 export interface SavedBackupResult {
@@ -97,33 +136,38 @@ export interface SavedBackupResult {
 
 export function exportFullAppBackupAsJson(
   conversations: Conversation[],
-  settings: AppSettings
-): void {
+  settings: AppSettings,
+  customFilename?: string
+): string {
   const backup = createFullAppBackup(conversations, settings);
   const json = JSON.stringify(backup, null, 2);
-  const filename = `arevirvan-full-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  const fallback = getDefaultFullBackupJsonName();
+  const filename = customFilename ? sanitizeJsonFilename(customFilename, fallback) : fallback;
   if (window.ArevirAndroidBackup?.saveFileToDownloads) {
     window.ArevirAndroidBackup.saveFileToDownloads(
       filename,
       'application/json',
       stringToBase64Utf8(json)
     );
-    return;
+    return filename;
   }
   triggerDownload(
     new Blob([json], { type: 'application/json;charset=utf-8' }),
     filename
   );
+  return filename;
 }
 
 export async function saveFullAppBackupWithFallbacks(
   conversations: Conversation[],
-  settings: AppSettings
+  settings: AppSettings,
+  customFilename?: string
 ): Promise<SavedBackupResult> {
   const backup = createFullAppBackup(conversations, settings);
   const jsonText = JSON.stringify(backup, null, 2);
   const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8' });
-  const filename = `arevirvan-full-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  const fallback = getDefaultFullBackupJsonName();
+  const filename = customFilename ? sanitizeJsonFilename(customFilename, fallback) : fallback;
   const sizeLabel = formatByteSize(blob.size);
   const downloadUrl = URL.createObjectURL(blob);
   setTimeout(() => URL.revokeObjectURL(downloadUrl), 300_000);
@@ -323,17 +367,20 @@ export function exportConversationAsText(conv: Conversation): void {
   );
 }
 
-export function exportJsonSnippet(content: string, filename = 'data.json'): void {
+export function exportJsonSnippet(content: string, filename = 'data.json'): string {
   const isSpreadsheet = /\.(xlsx|xls|xlsm|xlsb|ods)$/i.test(filename);
   const outName = isSpreadsheet
     ? `${filename.replace(/\.[^.]+$/, '')}-extracted.txt`
-    : /\.(json|txt|csv|md|ts|js|py|log)$/i.test(filename)
-    ? filename
-    : `${filename}.txt`;
+    : /\.json$/i.test(filename) || !/\.[a-z0-9]{1,5}$/i.test(filename.trim())
+    ? sanitizeJsonFilename(filename, 'data.json')
+    : /\.(txt|csv|md|ts|js|py|log)$/i.test(filename)
+    ? filename.trim().replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-')
+    : `${filename.trim().replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-')}.txt`;
   triggerDownload(
     new Blob([content], { type: 'text/plain;charset=utf-8' }),
     outName
   );
+  return outName;
 }
 
 export function exportImageAttachment(dataUrl: string, filename = 'photo.png'): void {

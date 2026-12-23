@@ -60,9 +60,11 @@ import {
   verifyGithubToken,
 } from '../utils/githubClient';
 import { loadBuilderProjects, saveBuilderProjects } from '../utils/storage';
+import { applyModelPresetToSystemPrompt } from '../utils/promptPresetUtils';
 import { SYNTAX_THEMES } from '../utils/syntaxThemes';
 import { ArevirSmileyAvatar } from './ArevirSmileyAvatar';
 import { AppleSwitch } from './AppleSwitch';
+import { ModelPromptPresetControl } from './ModelPromptPresetControl';
 import { FrostSkatersOverlay } from './FrostSkatersOverlay';
 
 interface AppBuilderTabProps {
@@ -965,7 +967,10 @@ User request: ${m.content}`;
 
     const builderSettings: AppSettings = {
       ...settings,
-      systemPrompt: buildSystemPrompt(targetPlatform, orientation),
+      systemPrompt: applyModelPresetToSystemPrompt(
+        buildSystemPrompt(targetPlatform, orientation),
+        settings
+      ),
       webSearchEnabled: false,
       ...(fastBuildMode
         ? {
@@ -2740,6 +2745,13 @@ User request: ${m.content}`;
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            <ModelPromptPresetControl
+              settings={settings}
+              onUpdateSettings={onUpdateSettings}
+              workspaceLabel="Builder"
+              compact
+            />
+
             <button
               type="button"
               onClick={onOpenModelSheet}

@@ -15,17 +15,20 @@ import {
   RefreshCw,
   Search,
   Settings,
+  SlidersHorizontal,
   Sparkles,
   X,
   Zap,
 } from 'lucide-react';
 import {
   ApiProfile,
+  AppSettings,
   ModelCapabilityId,
   ModelOption,
   ThinkingEffort,
 } from '../types/chat';
 import { extractDomain } from '../utils/storage';
+import { resolveActiveModelPreset } from '../utils/promptPresetUtils';
 import {
   formatModelDisplay,
   getShortModelName,
@@ -33,6 +36,7 @@ import {
   MODEL_CAPABILITY_LABELS,
   normalizeModelOption,
 } from '../utils/aiClient';
+import { ModelPromptPresetControl, PromptStatusDot } from './ModelPromptPresetControl';
 
 interface ModelSelectorSheetProps {
   open: boolean;
@@ -53,6 +57,8 @@ interface ModelSelectorSheetProps {
   onSelectModel: (modelId: string) => void;
   onAddCustomModel: (modelId: string) => void;
   onOpenSettings: () => void;
+  settings?: AppSettings;
+  onUpdateSettings?: (patch: Partial<AppSettings>) => void;
 }
 
 type CapabilityFilter = 'all' | ModelCapabilityId;
@@ -135,6 +141,8 @@ export const ModelSelectorSheet: React.FC<ModelSelectorSheetProps> = ({
   onSelectModel,
   onAddCustomModel,
   onOpenSettings,
+  settings,
+  onUpdateSettings,
 }) => {
   const [newModel, setNewModel] = useState('');
   const [search, setSearch] = useState('');
@@ -142,6 +150,7 @@ export const ModelSelectorSheet: React.FC<ModelSelectorSheetProps> = ({
   const [freeOnly, setFreeOnly] = useState(false);
   const [inspectedModelId, setInspectedModelId] = useState<string | null>(null);
   const [showActiveDetails, setShowActiveDetails] = useState(false);
+  const [presetTargetModelId, setPresetTargetModelId] = useState<string | null>(null);
 
   useEffect(() => {
     if (open && hasApiKey && scannedModels.length === 0 && !isScanning && !scanError) {
@@ -524,6 +533,42 @@ export const ModelSelectorSheet: React.FC<ModelSelectorSheetProps> = ({
                           )}
                         </button>
 
+                        {settings && onUpdateSettings && (() => {
+                          const rowPreset = resolveActiveModelPreset(settings, m.id);
+                          return (
+                            <button
+                              type="button"
+                              data-spark="true"
+                              aria-label={`Prompt preset options for ${display.shortName}`}
+                              title={
+                                rowPreset.config.lastTestStatus === 'ok'
+                                  ? `Prompt preset working for ${display.shortName}`
+                                  : rowPreset.config.lastTestStatus === 'fail'
+                                  ? `Prompt preset failed for ${display.shortName}`
+                                  : rowPreset.enabled
+                                  ? `Preset ON: ${rowPreset.preset?.name || 'Custom'}`
+                                  : `Set prompt preset for ${display.shortName}`
+                              }
+                              onClick={() => setPresetTargetModelId(m.id)}
+                              className={`relative px-2.5 flex flex-col items-center justify-center gap-1 border-l border-slate-200/70 dark:border-white/[0.05] shrink-0 transition-colors ${
+                                rowPreset.config.lastTestStatus === 'ok'
+                                  ? 'text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10'
+                                  : rowPreset.config.lastTestStatus === 'fail'
+                                  ? 'text-rose-600 dark:text-rose-400 hover:bg-rose-500/10'
+                                  : rowPreset.enabled
+                                  ? 'text-[var(--accent-text)] hover:bg-[var(--accent-soft)]'
+                                  : 'text-slate-400 dark:text-slate-500 hover:text-[var(--accent-text)]'
+                              }`}
+                            >
+                              <PromptStatusDot
+                                status={rowPreset.config.lastTestStatus}
+                                enabled={rowPreset.enabled}
+                              />
+                              <SlidersHorizontal className="w-3.5 h-3.5" />
+                            </button>
+                          );
+                        })()}
+
                         <button
                           type="button"
                           aria-label={`Inspect ${display.shortName} capabilities`}
@@ -611,6 +656,42 @@ export const ModelSelectorSheet: React.FC<ModelSelectorSheetProps> = ({
                             </div>
                           )}
                         </button>
+
+                        {settings && onUpdateSettings && (() => {
+                          const rowPreset = resolveActiveModelPreset(settings, m.id);
+                          return (
+                            <button
+                              type="button"
+                              data-spark="true"
+                              aria-label={`Prompt preset options for ${display.shortName}`}
+                              title={
+                                rowPreset.config.lastTestStatus === 'ok'
+                                  ? `Prompt preset working for ${display.shortName}`
+                                  : rowPreset.config.lastTestStatus === 'fail'
+                                  ? `Prompt preset failed for ${display.shortName}`
+                                  : rowPreset.enabled
+                                  ? `Preset ON: ${rowPreset.preset?.name || 'Custom'}`
+                                  : `Set prompt preset for ${display.shortName}`
+                              }
+                              onClick={() => setPresetTargetModelId(m.id)}
+                              className={`relative px-2.5 flex flex-col items-center justify-center gap-1 border-l border-slate-200/70 dark:border-white/[0.05] shrink-0 transition-colors ${
+                                rowPreset.config.lastTestStatus === 'ok'
+                                  ? 'text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10'
+                                  : rowPreset.config.lastTestStatus === 'fail'
+                                  ? 'text-rose-600 dark:text-rose-400 hover:bg-rose-500/10'
+                                  : rowPreset.enabled
+                                  ? 'text-[var(--accent-text)] hover:bg-[var(--accent-soft)]'
+                                  : 'text-slate-400 dark:text-slate-500 hover:text-[var(--accent-text)]'
+                              }`}
+                            >
+                              <PromptStatusDot
+                                status={rowPreset.config.lastTestStatus}
+                                enabled={rowPreset.enabled}
+                              />
+                              <SlidersHorizontal className="w-3.5 h-3.5" />
+                            </button>
+                          );
+                        })()}
 
                         <button
                           type="button"
@@ -769,6 +850,20 @@ export const ModelSelectorSheet: React.FC<ModelSelectorSheetProps> = ({
               <ChevronRight className="w-4 h-4 text-slate-400 dark:text-slate-500" />
             </button>
           </motion.div>
+
+          {settings && onUpdateSettings && (
+            <ModelPromptPresetControl
+              settings={settings}
+              onUpdateSettings={onUpdateSettings}
+              workspaceLabel="Model"
+              targetModelId={presetTargetModelId || activeModel}
+              controlledOpen={Boolean(presetTargetModelId)}
+              onControlledOpenChange={(nextOpen) => {
+                if (!nextOpen) setPresetTargetModelId(null);
+              }}
+              hideTrigger
+            />
+          )}
         </div>
       )}
     </AnimatePresence>
