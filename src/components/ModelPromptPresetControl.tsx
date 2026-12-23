@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertCircle,
@@ -339,24 +340,26 @@ export const ModelPromptPresetControl: React.FC<ModelPromptPresetControlProps> =
         </button>
       )}
 
-      <AnimatePresence>
-        {open && (
-          <div className="fixed inset-0 z-[65] flex items-end sm:items-center justify-center p-0 sm:p-4">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setOpen(false)}
-              className="fixed inset-0 bg-black/50 dark:bg-black/75"
-            />
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {open && (
+              <div className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center p-0 sm:p-4 pt-safe">
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  onClick={() => setOpen(false)}
+                  className="fixed inset-0 bg-black/55 dark:bg-black/75"
+                />
 
-            <motion.div
-              initial={{ y: '100%', opacity: 0.7 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={{ y: '100%', opacity: 0 }}
-              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-              className="relative z-10 w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#13181E] border border-slate-200/90 dark:border-white/[0.1] shadow-2xl max-h-[88dvh] flex flex-col overflow-hidden apple-card"
-            >
+                <motion.div
+                  initial={{ y: '100%', opacity: 0.7 }}
+                  animate={{ y: 0, opacity: 1 }}
+                  exit={{ y: '100%', opacity: 0 }}
+                  transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                  className="relative z-10 w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#13181E] border border-slate-200/90 dark:border-white/[0.1] shadow-2xl max-h-[82dvh] sm:max-h-[86dvh] flex flex-col overflow-hidden apple-card"
+                >
               <div className="px-5 pt-4 pb-3 border-b border-slate-200/80 dark:border-white/[0.08] shrink-0">
                 <div className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto mb-3 sm:hidden" />
                 <div className="flex items-start justify-between gap-3">
@@ -689,7 +692,9 @@ export const ModelPromptPresetControl: React.FC<ModelPromptPresetControlProps> =
             </motion.div>
           </div>
         )}
-      </AnimatePresence>
+          </AnimatePresence>,
+          document.body
+        )}
     </>
   );
 };

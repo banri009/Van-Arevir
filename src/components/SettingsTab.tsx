@@ -78,9 +78,11 @@ import {
   exportAllConversationsAsJson,
   getDefaultAllChatsJsonName,
   getDefaultFullBackupJsonName,
+  sanitizeJsonFilename,
   SavedBackupResult,
   saveFullAppBackupWithFallbacks,
   shareBackupJsonFile,
+  stripJsonExtension,
 } from '../utils/exportUtils';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import {
@@ -195,6 +197,9 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const [copiedBackupJson, setCopiedBackupJson] = useState(false);
   const [pasteRestoreOpen, setPasteRestoreOpen] = useState(false);
   const [pasteRestoreText, setPasteRestoreText] = useState('');
+  const [customBackupName, setCustomBackupName] = useState(() =>
+    stripJsonExtension(getDefaultFullBackupJsonName())
+  );
   const [jsonExportMode, setJsonExportMode] = useState<'full' | 'chats' | null>(null);
   const backupFileRef = React.useRef<HTMLInputElement>(null);
 
@@ -503,12 +508,107 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         </div>
       </div>
 
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-2 text-[11px]">
+          <label
+            htmlFor="full-backup-filename-input"
+            className="font-medium text-slate-600 dark:text-slate-300"
+          >
+            Backup filename
+          </label>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                const now = new Date();
+                const stamp = `${String(now.getHours()).padStart(2, '0')}${String(
+                  now.getMinutes()
+                ).padStart(2, '0')}`;
+                const base = (customBackupName.trim() || stripJsonExtension(getDefaultFullBackupJsonName()))
+                  .replace(/-\d{4}$/, '');
+                setCustomBackupName(`${base}-${stamp}`);
+              }}
+              className="text-[10.5px] font-semibold text-[var(--accent-text)] hover:underline whitespace-nowrap"
+            >
+              + Time
+            </button>
+            <button
+              type="button"
+              onClick={() => setCustomBackupName(stripJsonExtension(getDefaultFullBackupJsonName()))}
+              className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white whitespace-nowrap"
+            >
+              Reset
+            </button>
+          </div>
+        </div>
+        <div className="tactical-focus-line relative flex items-center rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200/90 dark:border-white/[0.1] focus-within:border-[var(--accent-border)] overflow-hidden">
+          <input
+            id="full-backup-filename-input"
+            type="text"
+            value={customBackupName}
+            onChange={(e) => setCustomBackupName(e.target.value)}
+            placeholder={stripJsonExtension(getDefaultFullBackupJsonName())}
+            className="flex-1 min-w-0 min-h-[42px] bg-transparent px-3 text-xs font-mono text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none"
+          />
+          {customBackupName && (
+            <button
+              type="button"
+              aria-label="Clear backup filename"
+              onClick={() => setCustomBackupName('')}
+              className="p-2 text-slate-400 hover:text-slate-700 dark:hover:text-white shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+          <span className="pr-3 text-[11px] font-mono font-semibold text-slate-400 dark:text-slate-500 shrink-0 select-none">
+            .json
+          </span>
+        </div>
+        <div className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate">
+          Will save as:{' '}
+          <span className="font-mono font-medium text-slate-700 dark:text-slate-200">
+            {sanitizeJsonFilename(customBackupName, getDefaultFullBackupJsonName())}
+          </span>
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
         <button
           type="button"
           disabled={isSavingBackup}
           data-spark="true"
-          onClick={() => setJsonExportMode('full')}
+          onClick={() => {
+            const finalFilename = sanitizeJsonFilename(
+              customBackupName,
+              getDefaultFullBackupJsonName()
+            );
+            void (async () => {
+              setIsSavingBackup(true);
+              setBackupError('');
+              setBackupStatus('');
+              try {
+                const res = await saveFullAppBackupWithFallbacks(
+                  conversations,
+                  settings,
+                  finalFilename
+                );
+                if (res.status === 'cancelled') {
+                  setIsSavingBackup(false);
+                  return;
+                }
+                setLastSavedBackup(res);
+                setBackupStatus(
+                  `${res.filename} (${res.sizeLabel}) — ${res.locationHint} Keep this file private; it includes your API keys & tokens.`
+                );
+              } catch (err) {
+                setBackupError(
+                  err instanceof Error ? err.message : 'Could not build full backup JSON.'
+                );
+              } finally {
+                setIsSavingBackup(false);
+              }
+            })();
+          }}
           className="min-h-[44px] px-3.5 rounded-xl bg-[var(--accent-solid)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
         >
           {isSavingBackup ? <Loader2 className="w-4 h-4 animate-spin shrink-0" /> : <Download className="w-4 h-4 shrink-0" />}

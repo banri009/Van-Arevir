@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { Download, FileJson, X } from 'lucide-react';
 import { sanitizeJsonFilename, stripJsonExtension } from '../utils/exportUtils';
@@ -28,11 +29,6 @@ export const JsonRenameModal: React.FC<JsonRenameModalProps> = ({
   useEffect(() => {
     if (open) {
       setDraftName(stripJsonExtension(defaultFilename));
-      const timer = window.setTimeout(() => {
-        inputRef.current?.focus();
-        inputRef.current?.select();
-      }, 40);
-      return () => window.clearTimeout(timer);
     }
   }, [open, defaultFilename]);
 
@@ -52,11 +48,13 @@ export const JsonRenameModal: React.FC<JsonRenameModalProps> = ({
     onConfirm(sanitizedPreview);
   };
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <AnimatePresence>
       {open && (
         <div
-          className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-[130] flex items-end sm:items-center justify-center p-0 sm:p-4 pt-safe"
           onClick={(e) => e.stopPropagation()}
         >
           <motion.div
@@ -102,12 +100,40 @@ export const JsonRenameModal: React.FC<JsonRenameModalProps> = ({
             </div>
 
             <div className="space-y-1.5">
-              <label
-                htmlFor="json-rename-input"
-                className="text-[11px] font-medium text-slate-600 dark:text-slate-300 block"
-              >
-                Filename
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="json-rename-input"
+                  className="text-[11px] font-medium text-slate-600 dark:text-slate-300 block"
+                >
+                  Filename
+                </label>
+                <div className="flex items-center gap-2.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const now = new Date();
+                      const stamp = `${String(now.getHours()).padStart(2, '0')}${String(
+                        now.getMinutes()
+                      ).padStart(2, '0')}`;
+                      const base = (draftName.trim() || stripJsonExtension(defaultFilename)).replace(
+                        /-\d{4}$/,
+                        ''
+                      );
+                      setDraftName(`${base}-${stamp}`);
+                    }}
+                    className="font-semibold text-[var(--accent-text)] hover:underline whitespace-nowrap shrink-0"
+                  >
+                    + Time
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDraftName(stripJsonExtension(defaultFilename))}
+                    className="text-slate-500 dark:text-slate-400 hover:underline whitespace-nowrap shrink-0"
+                  >
+                    Reset
+                  </button>
+                </div>
+              </div>
               <div className="tactical-focus-line relative flex items-center rounded-xl bg-slate-50 dark:bg-[#0B0E11] border border-slate-200/90 dark:border-white/[0.1] focus-within:border-[var(--accent-border)] overflow-hidden">
                 <input
                   id="json-rename-input"
@@ -118,24 +144,28 @@ export const JsonRenameModal: React.FC<JsonRenameModalProps> = ({
                   placeholder={stripJsonExtension(defaultFilename)}
                   className="flex-1 min-w-0 min-h-[44px] bg-transparent px-3.5 text-sm font-mono text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none"
                 />
+                {draftName && (
+                  <button
+                    type="button"
+                    aria-label="Clear filename"
+                    onClick={() => {
+                      setDraftName('');
+                      inputRef.current?.focus();
+                    }}
+                    className="p-2 text-slate-400 hover:text-slate-700 dark:hover:text-white shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
                 <span className="pr-3.5 text-xs font-mono font-semibold text-slate-400 dark:text-slate-500 shrink-0 select-none">
                   .json
                 </span>
               </div>
-              <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                <span className="truncate">
-                  Will save as:{' '}
-                  <span className="font-mono font-medium text-slate-800 dark:text-slate-200">
-                    {sanitizedPreview}
-                  </span>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                Will save as:{' '}
+                <span className="font-mono font-medium text-slate-800 dark:text-slate-200">
+                  {sanitizedPreview}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setDraftName(stripJsonExtension(defaultFilename))}
-                  className="text-[var(--accent-text)] hover:underline whitespace-nowrap shrink-0"
-                >
-                  Reset
-                </button>
               </div>
             </div>
 
@@ -159,6 +189,7 @@ export const JsonRenameModal: React.FC<JsonRenameModalProps> = ({
           </motion.form>
         </div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 };

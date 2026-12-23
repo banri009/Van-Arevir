@@ -651,19 +651,22 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
           )}
 
           {/* Toolbar Strip above Input */}
-          <div className="mb-2 flex items-center justify-between gap-2 px-1">
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <div className="mb-2 flex items-center justify-between gap-1.5 px-0.5 sm:px-1">
+            <div className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar min-w-0">
               <button
                 type="button"
                 onClick={onToggleWebSearch}
-                className={`min-h-[32px] px-2.5 rounded-full border text-[11px] font-medium flex items-center gap-1.5 whitespace-nowrap transition-all ${
+                className={`min-h-[30px] sm:min-h-[32px] px-2 sm:px-2.5 rounded-full border text-[10.5px] sm:text-[11px] font-medium flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0 transition-all ${
                   webSearchEnabled
                     ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent-text)]'
                     : 'bg-white dark:bg-[#13181E] border-slate-200/90 dark:border-white/[0.08] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 apple-card'
                 }`}
               >
-                <Globe className="w-3.5 h-3.5" />
-                <span>{webSearchEnabled ? 'Web Search ON' : 'Web Search'}</span>
+                <Globe className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  Web<span className="hidden sm:inline"> Search</span>
+                  {webSearchEnabled ? ' ON' : ''}
+                </span>
               </button>
 
               <button
@@ -678,7 +681,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
                     ? `Preset ON${presetName ? `: ${presetName}` : ''}`
                     : 'Prompt Library & Personas'
                 }
-                className={`min-h-[32px] px-2.5 rounded-full border text-[11px] font-medium flex items-center gap-1.5 whitespace-nowrap transition-all ${
+                className={`min-h-[30px] sm:min-h-[32px] px-2 sm:px-2.5 rounded-full border text-[10.5px] sm:text-[11px] font-medium flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0 transition-all ${
                   showPromptMenu
                     ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent-text)]'
                     : presetTestStatus === 'ok'
@@ -688,7 +691,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
                     : 'bg-white dark:bg-[#13181E] border-slate-200/90 dark:border-white/[0.08] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 apple-card'
                 }`}
               >
-                <BookOpen className="w-3.5 h-3.5" />
+                <BookOpen className="w-3.5 h-3.5 shrink-0" />
                 <span>Prompts</span>
                 <PromptStatusDot status={presetTestStatus} enabled={presetEnabled} />
               </button>
@@ -697,14 +700,17 @@ export const ChatComposer: React.FC<ChatComposerProps> = memo(
                 type="button"
                 onClick={handleTogglePasteAsFile}
                 title="Automatically convert long pasted text into a compact scrollable file attachment"
-                className={`min-h-[32px] px-2.5 rounded-full border text-[11px] font-medium flex items-center gap-1.5 whitespace-nowrap transition-all ${
+                className={`min-h-[30px] sm:min-h-[32px] px-2 sm:px-2.5 rounded-full border text-[10.5px] sm:text-[11px] font-medium flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0 transition-all ${
                   pasteAsFile
                     ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent-text)]'
                     : 'bg-white dark:bg-[#13181E] border-slate-200/90 dark:border-white/[0.08] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 apple-card'
                 }`}
               >
-                <FileText className="w-3.5 h-3.5" />
-                <span>{pasteAsFile ? 'Paste as File' : 'Paste: Text'}</span>
+                <FileText className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  <span className="hidden sm:inline">Paste: </span>
+                  {pasteAsFile ? 'File' : 'Text'}
+                </span>
               </button>
             </div>
 
